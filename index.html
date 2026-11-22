@@ -589,6 +589,22 @@
   </div>
 </div>
 
+<div class="modal-bg" id="gapModalBg">
+  <div class="modal" style="max-width:600px;max-height:88vh;overflow-y:auto;">
+    <h2 id="sgTitle">تسجيل بيع بسعر قديم</h2>
+    <label>تاريخ البيع</label>
+    <input id="sg_date" type="date">
+    <p id="sgHint" style="color:var(--muted);font-size:12px;margin:12px 0 6px;">ضيف كل صنف في سطر: سعر التوريد الجديد وسعر البيع اللي بعنا بيه والكمية المباعة، والمكسب أو الخسارة بيتحسبوا لوحدهم.</p>
+    <div id="sg_rows"></div>
+    <button type="button" id="sgAddRowBtn" class="btn btn-ghost" style="width:100%;margin-top:8px;" onclick="addGapRow()">+ صنف جديد</button>
+    <p id="sgFormError" style="color:var(--red);font-size:12.5px;margin:12px 0 0;display:none;"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeGapModal()">إلغاء</button>
+      <button class="btn btn-primary" onclick="saveSupplyGaps()">حفظ</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="priceModalBg">
   <div class="modal" style="max-width:560px;max-height:88vh;overflow-y:auto;">
     <h2 id="pcTitle">إضافة أسعار معدّلة</h2>
@@ -1324,6 +1340,7 @@ async function loadData(){
   await loadMallCodingItems();
   await loadPurchInvoices();
   await loadPriceChanges();
+  await loadSupplyGaps();
   fetchLiveRate();
   render();
 }
@@ -3120,7 +3137,7 @@ function switchTab(tab){
 
 const TAB_LABELS = {
   subs: 'الاشتراكات', payments: 'مدفوعات', profit: 'الربح', services: 'الخدمات',
-  clients: 'العملاء', invoices: 'الفواتير', mall: 'المول', mallcoding: 'تكويد المول', purchases: 'تقارير المشتريات', pricechanges: 'تعديل الأسعار', ledger: 'مصاريفي', cards: 'كروت وديون', bankcards: 'كروت الدفع'
+  clients: 'العملاء', invoices: 'الفواتير', mall: 'المول', mallcoding: 'تكويد المول', purchases: 'تقارير المشتريات', pricechanges: 'تعديل الأسعار', supplygaps: 'فروق التوريد', ledger: 'مصاريفي', cards: 'كروت وديون', bankcards: 'كروت الدفع'
 };
 
 function toggleSideMenu(){
@@ -3199,6 +3216,12 @@ function render(){
     fab.innerHTML = '+ إضافة أسعار';
     fab.onclick = () => openPriceModal();
     html += renderPriceChangesTab();
+  } else if(activeTab === 'supplygaps'){
+    fab.style.display = 'flex';
+    fab.title = 'تسجيل صنف اتباع بسعر قديم';
+    fab.innerHTML = '+ تسجيل صنف';
+    fab.onclick = () => openGapModal();
+    html += renderSupplyGapsTab();
   } else if(activeTab === 'ledger'){
     fab.style.display = 'flex';
     fab.title = 'إضافة معاملة';
@@ -3236,6 +3259,45 @@ function switchSubsReportMonth(m){
   render();
 }
 
+/* ====== "في مثل هذا اليوم": مدفوعات اتسجلت في نفس اليوم من الشهور اللي فاتت (من تبويب المدفوعات) ====== */
+function monthsAgoLabel(n){
+  if(n % 12 === 0){ const y = n / 12; return y === 1 ? 'قبل سنة' : y === 2 ? 'قبل سنتين' : `قبل ${y} سنين`; }
+  return n === 1 ? 'قبل شهر' : n === 2 ? 'قبل شهرين' : n <= 10 ? `قبل ${n} شهور` : `قبل ${n} شهر`;
+}
+function sameDayPaymentsHtml(){
+  const now = new Date();
+  const todayIso = toISODateLocal(now);
+  const day = now.getDate();
+  const groups = {};
+  payments.forEach(p => {
+    if(!p.paidDate || p.paidDate >= todayIso) return;
+    const m = String(p.paidDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(!m || Number(m[3]) !== day) return;
+    (groups[m[1] + '-' + m[2]] = groups[m[1] + '-' + m[2]] || []).push(p);
+  });
+  const keys = Object.keys(groups).sort().reverse();
+  const total = keys.reduce((a, k) => a + groups[k].length, 0);
+  let html = `<div class="section-title">🕰️ في مثل هذا اليوم (${day}/${now.getMonth() + 1}) <span class="count-pill">${total}</span></div>`;
+  if(!keys.length){
+    return html + `<div class="empty">مفيش مدفوعات اتسجلت في اليوم ${day} من الشهور اللي فاتت.</div>`;
+  }
+  keys.forEach((k, idx) => {
+    const [y, mo] = k.split('-').map(Number);
+    const diff = (now.getFullYear() - y) * 12 + (now.getMonth() + 1 - mo);
+    const list = groups[k].sort((a, b) => (a.service || '').localeCompare(b.service || '', 'ar'));
+    const recvEgp = list.filter(p => (p.currency || 'EGP') === 'EGP').reduce((a, p) => a + (p.amount || 0), 0);
+    html += `<details ${idx === 0 ? 'open' : ''} style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin-bottom:10px;">
+      <summary style="cursor:pointer;font-weight:700;">${monthsAgoLabel(diff)} &middot; ${day}/${mo}/${y} <span class="count-pill">${list.length}</span>
+        <span style="font-weight:400;opacity:.7;font-size:12.5px;"> &middot; المستلم ${recvEgp.money()} ج.م</span></summary>
+      <div style="overflow-x:auto;margin-top:10px;"><table style="width:100%;text-align:center;"><thead><tr><th>الخدمة</th><th>تواصل</th><th>قيمة المعاملة</th><th>المبلغ المستلم</th><th>الكارت</th><th></th></tr></thead><tbody>
+      ${list.map(p => { const c = bankCardById(p.cardId); return `<tr><td style="text-align:right;">${escapeHtml(p.service || '')}</td><td>${contactCellHtml(p)}</td>
+        <td>${(p.costAmount || 0).money()} ${paymentCurrencyLabel(p.costCurrency || 'EGP')}</td><td>${(p.amount || 0).money()} ${paymentCurrencyLabel(p.currency || 'EGP')}</td>
+        <td>${c ? escapeHtml(c.bank) + ' &bull;&bull;' + escapeHtml(c.last4 || '') : '—'}</td><td>${p.subId ? '<span class="count-pill">اشتراك</span>' : ''}</td></tr>`; }).join('')}
+      </tbody></table></div></details>`;
+  });
+  return html;
+}
+
 function renderSubsTab(){
   const cq = normalizeContact(subsContactSearch);
   const baseSubs = cq ? subs.filter(s => normalizeContact(s.contactValue).includes(cq)) : subs;
@@ -3270,6 +3332,8 @@ function renderSubsTab(){
         <p class="desc">النقط الفاتحة (البرتقالي) بتمثل أيام فيها تجديدات، وكل ما كانت أكبر يبقى فيها اشتراكات أكتر. النقطة الخضرا هي يوم النهاردة.</p>
       </div>
     </div>`;
+
+  html += sameDayPaymentsHtml();
 
   if(overdue.length > 0){
     html += `<div class="section-title" style="color:var(--red);">⚠ متأخرة عن الدفع <span class="count-pill" style="background:var(--red-dim);color:var(--red);">${overdue.length}</span></div>
@@ -5083,6 +5147,157 @@ function renderPriceChangesTab(){
         <tbody>${list.map((c, i) => `<tr><td>${i + 1}</td><td style="text-align:right;">${escapeHtml(c.name)}</td><td>${c.before.money()}</td><td>${c.after.money()}</td><td>${diffCell(c)}</td>${priceChangeDate ? '' : `<td>${fmtDMY(c.date)}</td>`}
           <td class="no-print" style="white-space:nowrap;"><button class="icon-btn" onclick="openPriceModal('${c.id}')" title="تعديل">✏️</button> <button class="icon-btn" onclick="deletePriceChange('${c.id}')" title="حذف">🗑</button></td></tr>`).join('')}</tbody>
         <tfoot><tr><td colspan="${priceChangeDate ? 5 : 6}" style="font-weight:700;">${list.length} صنف: ${ups} زيادة، ${downs} تخفيض</td><td class="no-print"></td></tr></tfoot>
+      </table></div>` : '<div class="empty">مفيش أصناف مطابقة.</div>'}
+    </div>`;
+}
+
+
+/* ====== فروق التوريد: توريد جه بسعر مختلف وبعنا بالسعر القديم ====== */
+let supplyGaps = [];          // { id, name, supply, sell, qty, date }
+let supplyGapDate = '';
+let supplyGapSearch = '';
+let editingGapId = null;
+let sgRowCounter = 0;
+
+async function loadSupplyGaps(){
+  if(!isConfigured()) return;
+  try{
+    const rows = await sbGetAll('supply_gaps');
+    supplyGaps = rows.map(r => ({ id: r.id, name: r.item_name || '', supply: Number(r.supply_price || 0), sell: Number(r.sell_price || 0), qty: Number(r.qty_sold || 0), date: r.gap_date || '' }));
+  }catch(e){
+    console.error('load supply gaps error', e);
+    showToast('حصل خطأ في تحميل فروق التوريد (اتأكدت من تشغيل ملف الـ SQL الجديد؟)', true);
+    supplyGaps = [];
+  }
+}
+const gapUnit = g => g.sell - g.supply;
+const gapTotal = g => (g.sell - g.supply) * g.qty;
+const gapSigned = n => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).money()}`;
+function gapRowHtml(n, v){
+  v = v || {};
+  return `<div id="sgRow${n}" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+    <div style="flex:2;min-width:150px;"><label style="margin-top:0;font-size:11px;">اسم الصنف</label><input id="sg_name${n}" value="${escapeHtml(v.name || '')}" placeholder="مثال: زيت 1 لتر"></div>
+    <div style="flex:1;min-width:85px;"><label style="margin-top:0;font-size:11px;">سعر التوريد</label><input id="sg_supply${n}" type="number" step="0.01" value="${v.supply ?? ''}" oninput="updateGapCalc(${n})"></div>
+    <div style="flex:1;min-width:85px;"><label style="margin-top:0;font-size:11px;">سعر البيع</label><input id="sg_sell${n}" type="number" step="0.01" value="${v.sell ?? ''}" oninput="updateGapCalc(${n})"></div>
+    <div style="flex:1;min-width:85px;"><label style="margin-top:0;font-size:11px;">الكمية المباعة</label><input id="sg_qty${n}" type="number" step="0.01" value="${v.qty ?? ''}" oninput="updateGapCalc(${n})"></div>
+    <div style="flex:none;min-width:100px;text-align:center;font-size:12.5px;padding-bottom:10px;" id="sg_calc${n}"></div>
+    ${editingGapId ? '' : `<button type="button" class="icon-btn" style="flex:none;" onclick="removeGapRow(${n})" title="حذف السطر">✕</button>`}
+  </div>`;
+}
+function updateGapCalc(n){
+  const su = parseFloat(document.getElementById('sg_supply' + n).value), se = parseFloat(document.getElementById('sg_sell' + n).value), q = parseFloat(document.getElementById('sg_qty' + n).value);
+  const el = document.getElementById('sg_calc' + n);
+  if(isNaN(su) || isNaN(se) || isNaN(q)){ el.textContent = ''; return; }
+  const t = (se - su) * q;
+  el.innerHTML = `<span style="color:${t > 0 ? 'var(--mint)' : t < 0 ? 'var(--red)' : 'var(--muted)'};font-weight:700;unicode-bidi:isolate;" dir="ltr">${gapSigned(t)}</span><br><span style="opacity:.7;font-size:11px;">${t > 0 ? 'مكسب' : t < 0 ? 'خسارة' : 'بدون فرق'}</span>`;
+}
+function addGapRow(v){
+  sgRowCounter++;
+  document.getElementById('sg_rows').insertAdjacentHTML('beforeend', gapRowHtml(sgRowCounter, v));
+  if(v) updateGapCalc(sgRowCounter);
+}
+function removeGapRow(n){ const el = document.getElementById('sgRow' + n); if(el) el.remove(); }
+function openGapModal(id){
+  const g = id ? supplyGaps.find(x => x.id === id) : null;
+  editingGapId = g ? g.id : null;
+  document.getElementById('sgTitle').textContent = g ? 'تعديل صنف' : 'تسجيل بيع بسعر قديم';
+  document.getElementById('sgHint').style.display = g ? 'none' : '';
+  document.getElementById('sgAddRowBtn').style.display = g ? 'none' : '';
+  document.getElementById('sg_date').value = g ? g.date : toISODateLocal(new Date());
+  document.getElementById('sg_rows').innerHTML = '';
+  document.getElementById('sgFormError').style.display = 'none';
+  sgRowCounter = 0;
+  if(g) addGapRow(g); else { addGapRow(); addGapRow(); addGapRow(); }
+  document.getElementById('gapModalBg').classList.add('open');
+}
+function closeGapModal(){ editingGapId = null; document.getElementById('gapModalBg').classList.remove('open'); }
+async function saveSupplyGaps(){
+  const err = document.getElementById('sgFormError');
+  const showErr = t => { err.textContent = t; err.style.display = 'block'; };
+  const date = document.getElementById('sg_date').value;
+  if(!date){ showErr('اختار التاريخ'); return; }
+  const items = [];
+  for(const row of document.querySelectorAll('#sg_rows > div')){
+    const n = row.id.replace('sgRow', '');
+    const name = document.getElementById('sg_name' + n).value.trim();
+    const raw = ['sg_supply', 'sg_sell', 'sg_qty'].map(k => document.getElementById(k + n).value);
+    if(!name && raw.every(v => v === '')) continue; // سطر فاضي
+    const [supply, sell, qty] = raw.map(parseFloat);
+    if(!name){ showErr('كل سطر لازم يكون له اسم صنف'); return; }
+    if([supply, sell, qty].some(isNaN) || supply < 0 || sell < 0){ showErr(`اكتب سعر التوريد وسعر البيع والكمية للصنف: ${name}`); return; }
+    if(qty <= 0){ showErr(`الكمية المباعة لازم تكون أكبر من صفر للصنف: ${name}`); return; }
+    items.push({ name, supply, sell, qty });
+  }
+  if(!items.length){ showErr('ضيف صنف واحد على الأقل'); return; }
+  let saved;
+  if(editingGapId){
+    const g = supplyGaps.find(x => x.id === editingGapId);
+    Object.assign(g, items[0], { date });
+    saved = [g];
+  } else {
+    saved = items.map(it => ({ id: newId(), ...it, date }));
+    supplyGaps.push(...saved);
+  }
+  const wasEdit = !!editingGapId;
+  closeGapModal();
+  supplyGapDate = '';
+  render();
+  try{
+    for(const g of saved) await sbUpsertRow('supply_gaps', { id: g.id, item_name: g.name, supply_price: g.supply, sell_price: g.sell, qty_sold: g.qty, gap_date: g.date });
+    showToast(wasEdit ? 'اتعدّل الصنف' : `اتسجل ${saved.length} صنف ✓`);
+  }catch(e){
+    console.error(e);
+    showToast('اتسجلت في الصفحة بس، حصل خطأ في الحفظ (اتأكدت من تشغيل ملف الـ SQL؟)', true);
+  }
+}
+async function deleteSupplyGap(id){
+  if(!confirm('تحذف الصنف ده من الكشف؟')) return;
+  supplyGaps = supplyGaps.filter(g => g.id !== id);
+  render();
+  try{ await sbDeleteRow('supply_gaps', id); }catch(e){ console.error(e); showToast('حصل خطأ في الحذف من الداتا بيز', true); }
+}
+
+function renderSupplyGapsTab(){
+  if(!supplyGaps.length) return `<div class="empty"><p>لسه مفيش أصناف. دوس "+ تسجيل صنف" وسجّل أول صنف اتباع بسعر قديم.</p></div>`;
+  const dates = [...new Set(supplyGaps.map(g => g.date).filter(Boolean))].sort().reverse();
+  if(supplyGapDate && !dates.includes(supplyGapDate)) supplyGapDate = '';
+  const q = supplyGapSearch.trim().toLowerCase();
+  const list = supplyGaps.filter(g => (!supplyGapDate || g.date === supplyGapDate) && (!q || g.name.toLowerCase().includes(q)))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.name.localeCompare(b.name, 'ar'));
+  const loss = list.reduce((a, g) => a + Math.max(0, -gapTotal(g)), 0);
+  const gain = list.reduce((a, g) => a + Math.max(0, gapTotal(g)), 0);
+  const net = gain - loss;
+  const company = (() => { try{ return localStorage.getItem('mallExecCompany') || ''; }catch(e){ return ''; } })();
+  const shown = [...new Set(list.map(g => g.date))].sort();
+  const dateText = shown.length <= 1 ? fmtDMY(shown[0] || '') : `من ${fmtDMY(shown[0])} إلى ${fmtDMY(shown[shown.length - 1])}`;
+  const col = n => n > 0 ? 'var(--mint)' : n < 0 ? 'var(--red)' : 'inherit';
+  const tile = (t, v, c) => `<div class="card" style="cursor:default;${c ? 'border-color:' + c + ';' : ''}"><p class="client" style="margin-bottom:6px;">${t}</p><p class="store" style="font-size:22px;${c ? 'color:' + c + ';' : ''}">${v}</p></div>`;
+  return `<div class="no-print" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
+      <div style="flex:1;min-width:160px;"><label style="margin-top:0;">تاريخ البيع</label>
+        <select onchange="supplyGapDate=this.value;render();"><option value="">كل التواريخ</option>${dates.map(d => `<option value="${d}" ${d === supplyGapDate ? 'selected' : ''}>${fmtDMY(d)}</option>`).join('')}</select></div>
+      <div style="flex:1;min-width:160px;"><label style="margin-top:0;">بحث بالصنف</label>
+        <input value="${escapeHtml(supplyGapSearch)}" placeholder="🔍 اسم الصنف" onchange="supplyGapSearch=this.value;render();"></div>
+      <div style="flex:1;min-width:160px;"><label style="margin-top:0;">اسم الشركة (أول الكشف)</label>
+        <input value="${escapeHtml(company)}" placeholder="اختياري" onchange="try{localStorage.setItem('mallExecCompany', this.value.trim())}catch(e){} render();"></div>
+      <button class="btn btn-primary" style="flex:none;" onclick="window.print()">🖨️ طباعة الكشف</button>
+    </div>
+    <div class="print-area" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 20px;">
+      ${company ? `<h2 style="text-align:center;margin:0 0 4px;font-size:22px;">${escapeHtml(company)}</h2>` : ''}
+      <p style="text-align:center;margin:0 0 4px;font-size:16px;font-weight:700;">كشف الأصناف المباعة بسعر قديم (فروق التوريد)</p>
+      <p style="text-align:center;margin:0 0 18px;font-size:13px;opacity:.75;">${dateText ? 'التاريخ: ' + dateText : ''}</p>
+      <div class="cards" style="margin-bottom:18px;">
+        ${tile('عدد الأصناف', list.length)}
+        ${tile('إجمالي الخسارة', `<span dir="ltr" style="unicode-bidi:isolate;">${loss.money()}</span> <span style="font-size:.6em;">ج.م</span>`, loss > 0 ? 'var(--red)' : '')}
+        ${tile('إجمالي المكسب', `<span dir="ltr" style="unicode-bidi:isolate;">${gain.money()}</span> <span style="font-size:.6em;">ج.م</span>`, gain > 0 ? 'var(--mint)' : '')}
+        ${tile('الصافي', `<span dir="ltr" style="unicode-bidi:isolate;">${gapSigned(net)}</span> <span style="font-size:.6em;">ج.م</span>`, net === 0 ? '' : (net > 0 ? 'var(--mint)' : 'var(--red)'))}
+      </div>
+      ${list.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;text-align:center;">
+        <thead><tr><th style="width:44px;">م</th><th>اسم الصنف</th><th>سعر التوريد</th><th>سعر البيع</th><th>الكمية المباعة</th><th>الفرق للوحدة</th><th>المكسب / الخسارة</th>${supplyGapDate ? '' : '<th>التاريخ</th>'}<th class="no-print" style="width:80px;"></th></tr></thead>
+        <tbody>${list.map((g, i) => { const u = gapUnit(g), t = gapTotal(g); return `<tr><td>${i + 1}</td><td style="text-align:right;">${escapeHtml(g.name)}</td><td>${g.supply.money()}</td><td>${g.sell.money()}</td><td>${g.qty.toLocaleString('en-US')}</td>
+          <td><span dir="ltr" style="unicode-bidi:isolate;color:${col(u)};">${gapSigned(u)}</span></td>
+          <td><b dir="ltr" style="unicode-bidi:isolate;color:${col(t)};">${gapSigned(t)}</b> <span style="opacity:.7;font-size:12px;">${t > 0 ? 'مكسب' : t < 0 ? 'خسارة' : ''}</span></td>${supplyGapDate ? '' : `<td>${fmtDMY(g.date)}</td>`}
+          <td class="no-print" style="white-space:nowrap;"><button class="icon-btn" onclick="openGapModal('${g.id}')" title="تعديل">✏️</button> <button class="icon-btn" onclick="deleteSupplyGap('${g.id}')" title="حذف">🗑</button></td></tr>`; }).join('')}</tbody>
+        <tfoot><tr style="font-weight:700;"><td colspan="6">الصافي (${list.length} صنف)</td><td><span dir="ltr" style="unicode-bidi:isolate;color:${col(net)};">${gapSigned(net)}</span></td>${supplyGapDate ? '' : '<td></td>'}<td class="no-print"></td></tr></tfoot>
       </table></div>` : '<div class="empty">مفيش أصناف مطابقة.</div>'}
     </div>`;
 }
