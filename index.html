@@ -2756,6 +2756,7 @@ async function deleteTx(id){
     return;
   }
   pendingDeleteTxId = null;
+  selectedTxIds.delete(id);
   transactions = transactions.filter(t => t.id !== id);
   await deleteRemoteTxRow(id);
   render();
@@ -6459,9 +6460,65 @@ function renderCalcTab(){
     </div>`;
 }
 
+let selectedTxIds = new Set();
+
 function switchLedgerMonth(val){
   ledgerMonthFilter = val === 'all' ? null : val;
+  selectedTxIds.clear();
   render();
+}
+
+function toggleTxSelection(id, checked){
+  if(checked) selectedTxIds.add(id);
+  else selectedTxIds.delete(id);
+  render();
+}
+
+function toggleAllVisibleTx(checked){
+  const visible = ledgerMonthFilter
+    ? transactions.filter(t => (t.date||'').slice(0,7) === ledgerMonthFilter)
+    : transactions;
+  visible.forEach(t => checked ? selectedTxIds.add(t.id) : selectedTxIds.delete(t.id));
+  render();
+}
+
+async function deleteRemoteTxRows(ids){
+  if(!isConfigured()) throw new Error('Supabase غير متصل');
+  const safeIds = ids.map(id => encodeURIComponent(id));
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/transactions?id=in.(${safeIds.join(',')})`, {
+    method: 'DELETE',
+    headers: sbHeaders({ 'Prefer': 'return=minimal' })
+  });
+  if(!res.ok) throw new Error('bulk delete failed: ' + res.status);
+}
+
+async function deleteSelectedTransactions(ids, confirmationText){
+  const uniqueIds = [...new Set(ids)].filter(id => transactions.some(t => t.id === id));
+  if(!uniqueIds.length){ showToast('مفيش معاملات محددة للحذف', true); return; }
+  if(!confirm(confirmationText || `متأكد إنك عايز تحذف ${uniqueIds.length} معاملة نهائيًا؟`)) return;
+  try{
+    await deleteRemoteTxRows(uniqueIds);
+    const deleted = new Set(uniqueIds);
+    transactions = transactions.filter(t => !deleted.has(t.id));
+    selectedTxIds.clear();
+    pendingDeleteTxId = null;
+    render();
+    showToast(`تم حذف ${uniqueIds.length} معاملة`);
+  }catch(e){
+    console.error('bulk delete transactions error', e);
+    showToast('الحذف ما تمش من قاعدة البيانات. مفيش بيانات اتشالت من الشاشة؛ حاول تاني.', true);
+  }
+}
+
+async function deleteSelectedTx(){
+  await deleteSelectedTransactions([...selectedTxIds]);
+}
+
+async function deleteLedgerMonth(){
+  if(!ledgerMonthFilter) return;
+  const monthRows = transactions.filter(t => (t.date||'').slice(0,7) === ledgerMonthFilter);
+  if(!monthRows.length){ showToast('الشهر ده مفيهوش معاملات'); return; }
+  await deleteSelectedTransactions(monthRows.map(t => t.id), `تحذير: هتحذف كل معاملات ${monthLabel(ledgerMonthFilter)} وعددها ${monthRows.length} معاملة نهائيًا. متأكد؟`);
 }
 
 function categoryCardsHtml(entries, total, colorVar, dimVar){
@@ -6538,15 +6595,25 @@ function renderLedgerTab(){
     </div>`;
   }
 
-  html += `<div class="section-title">${ledgerMonthFilter ? 'معاملات ' + monthLabel(ledgerMonthFilter) : 'كل المعاملات'} <span class="count-pill">${filtered.length}</span></div>`;
+  const visibleSelectedCount = filtered.filter(t => selectedTxIds.has(t.id)).length;
+  const allVisibleSelected = filtered.length > 0 && visibleSelectedCount === filtered.length;
+  html += `<div class="section-title" style="flex-wrap:wrap;gap:10px;">
+    <span>${ledgerMonthFilter ? 'معاملات ' + monthLabel(ledgerMonthFilter) : 'كل المعاملات'} <span class="count-pill">${filtered.length}</span></span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      ${visibleSelectedCount ? `<button class="btn btn-danger" style="padding:7px 11px;font-size:12px;" onclick="deleteSelectedTx()">حذف المحدد (${visibleSelectedCount})</button>` : ''}
+      ${ledgerMonthFilter && filtered.length ? `<button class="btn btn-danger" style="padding:7px 11px;font-size:12px;" onclick="deleteLedgerMonth()">حذف الشهر بالكامل</button>` : ''}
+    </div>
+  </div>`;
   if(filtered.length === 0){
     html += `<div class="empty">مفيش معاملات مسجلة في الفترة دي. دوس على زرار (+) تحت عشان تضيف معاملة.</div>`;
   } else {
     html += `<table><thead><tr>
+      <th><input type="checkbox" aria-label="تحديد كل المعاملات الظاهرة" ${allVisibleSelected?'checked':''} onchange="toggleAllVisibleTx(this.checked)" style="width:16px;height:16px;"></th>
       <th>التاريخ</th><th>النوع</th><th>القسم</th><th>التفاصيل</th><th>المبلغ</th><th></th>
     </tr></thead><tbody>`;
     sorted.forEach(t => {
       html += `<tr>
+        <td><input type="checkbox" aria-label="تحديد المعاملة" ${selectedTxIds.has(t.id)?'checked':''} onchange="toggleTxSelection('${t.id}',this.checked)" style="width:16px;height:16px;"></td>
         <td>${t.date}</td>
         <td><span class="svc-tag" style="${t.type==='income' ? 'color:var(--mint);border-color:var(--mint);' : 'color:var(--red);border-color:var(--red);'}">${t.type==='income' ? 'إيراد' : 'مصروف'}</span></td>
         <td>${fmtService(t.mainCategory || 'بدون قسم')}</td>
