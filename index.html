@@ -2162,7 +2162,10 @@ function matchCardFromText(txt){
   if(!t) return '';
   const digits = t.replace(/\D/g,'');
   let m = digits.length >= 4 ? bankCards.filter(c => c.last4 && c.last4 === digits.slice(-4)) : [];
-  if(m.length === 0) m = bankCards.filter(c => (c.label && c.label.toLowerCase() === t) || c.bank.toLowerCase() === t);
+  if(m.length === 0){
+    const nt = normalizeArabicText(t); // بيوحّد أ/ا و ة/ه عشان "أخرى" تطابق "اخرى"
+    m = bankCards.filter(c => (c.label && normalizeArabicText(c.label) === nt) || normalizeArabicText(c.bank) === nt);
+  }
   return m.length === 1 ? m[0].id : '';
 }
 function populatePaymentCardSelect(selectedId){
@@ -2545,7 +2548,9 @@ async function handlePaymentExcelUpload(event){
       for(let i = 0; i < newRows.length; i++){
         const r = newRows[i];
         const service = String(r[cols.service] || '').trim();
-        const contactValue = String(r[cols.contact] || '').trim();
+        const contactRaw = String(r[cols.contact] || '').trim();
+        // أرقام الواتساب بتتخزّن بالصيغة الموحّدة (20 + الرقم) حتى لو الإكسل شال الصفر من الأول
+        const contactValue = contactRaw.replace(/\D/g,'').length >= 8 ? normalizeEgPhone(contactRaw) : contactRaw;
         const methodRaw = String(r[cols.method] || '').trim();
         const dateRaw = r[cols.date];
         const cost = parseFloat(r[cols.cost]) || 0;
@@ -2856,7 +2861,7 @@ function contactLink(s){
   if(s.contactMethod === 'messenger'){
     return { url: `https://m.me/${encodeURIComponent(s.contactValue)}`, label: s.contactValue };
   }
-  const num = s.contactValue.replace(/\D/g,'');
+  const num = normalizeEgPhone(s.contactValue);
   if(!num) return null;
   return { url: `https://wa.me/${num}`, label: s.contactValue };
 }
@@ -3128,6 +3133,556 @@ function calcResultHtml(){
   </div>`;
 }
 
+/* ====== تقارير المدفوعات: رسومات تفصيلية (الخدمات / طرق الدفع والكروت / الشهور / العملاء) ====== */
+let payRepView = 'overview';
+let payRepMetric = 'amount';
+let payRepFrom = '', payRepTo = '';
+let payRepA = '', payRepB = '';
+let payRepSameDay = true;
+
+const PR_MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const PR_VIEWS = { overview: 'نظرة عامة', services: 'الخدمات', methods: 'طرق الدفع والكروت', months: 'الشهور', clients: 'العملاء' };
+const PR_METRICS = { amount: 'المبلغ المستلم', profit: 'الربح', count: 'عدد الدفعات' };
+const PR_GREY = '#9AA5B1';
+
+/* ---------- أدوات عامة ---------- */
+const prMonth = p => (p.paidDate || '').slice(0, 7);
+const prDay = p => parseInt((p.paidDate || '').slice(8, 10), 10) || 0;
+/* أسماء الخدمات بتتجمّع بدون حساسية لحالة الحروف (apple = Apple = APPLE)، وبنعرض أكتر شكل اتكتب */
+let prSvcCanon = {};
+const prSvc = p => { const n = (p.service || '').trim() || 'أخرى'; return prSvcCanon[n.toLowerCase()] || n; };
+function prBuildSvcCanon(){
+  const cnt = {};
+  payments.forEach(p => { const n = (p.service || '').trim() || 'أخرى', k = n.toLowerCase(); (cnt[k] = cnt[k] || {})[n] = (cnt[k][n] || 0) + 1; });
+  prSvcCanon = {};
+  Object.entries(cnt).forEach(([k, forms]) => { prSvcCanon[k] = Object.entries(forms).sort((a, b) => b[1] - a[1])[0][0]; });
+}
+const prMethod = p => p.receivedMethod || 'other';
+const prCardKey = p => p.cardId || '_none';
+const prClient = p => clientKeyFor(p.contactMethod, p.contactValue) || '_none';
+const prIsEgp = p => (p.currency || 'EGP') === 'EGP';
+const prNum = (v, metric) => metric === 'count' ? Math.round(v).toLocaleString('en-US') : execMoney(v);
+const prUnit = metric => metric === 'count' ? 'دفعة' : 'ج.م';
+const prShort = v => {
+  const a = Math.abs(v);
+  if(a >= 1e6) return (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+  if(a >= 1e3) return (v / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k';
+  return String(Math.round(v));
+};
+const prLtr = s => `<span dir="ltr" style="unicode-bidi:isolate;">${escapeHtml(String(s))}</span>`;
+
+function prVal(p, metric, forCard){
+  if(metric === 'count') return 1;
+  if(metric === 'profit') return p.profit || 0;
+  if(forCard) return p.costEgp || 0;
+  return prIsEgp(p) ? (p.amount || 0) : 0;
+}
+
+function prData(){
+  prBuildSvcCanon();
+  return payments.filter(p => {
+    const d = p.paidDate || '';
+    if(!d) return false;
+    if(payRepFrom && d < payRepFrom) return false;
+    if(payRepTo && d > payRepTo) return false;
+    return true;
+  });
+}
+
+function prGroup(list, keyFn, metric, forCard){
+  const m = {};
+  list.forEach(p => {
+    const k = keyFn(p);
+    const g = m[k] || (m[k] = { key: k, total: 0, count: 0, amount: 0, profit: 0, cost: 0, commission: 0, cashback: 0, eAmt: 0, eProfit: 0, months: {}, svcs: {}, first: p.paidDate, last: p.paidDate, sample: p });
+    const v = prVal(p, metric, forCard);
+    g.total += v; g.count++;
+    g.amount += prVal(p, 'amount'); g.profit += p.profit || 0; g.cost += p.costEgp || 0;
+    g.commission += p.commission || 0; g.cashback += p.cashback || 0;
+    if(prIsEgp(p)){ g.eAmt += p.amount || 0; g.eProfit += p.profit || 0; }
+    const ym = prMonth(p); g.months[ym] = (g.months[ym] || 0) + v;
+    if(p.paidDate < g.first) g.first = p.paidDate;
+    if(p.paidDate > g.last) g.last = p.paidDate;
+    const s = prSvc(p); g.svcs[s] = (g.svcs[s] || 0) + 1;
+  });
+  return Object.values(m).sort((a, b) => b.total - a.total);
+}
+
+function prSummary(list){
+  const egp = list.filter(prIsEgp);
+  const amount = egp.reduce((a, p) => a + (p.amount || 0), 0);
+  const profit = list.reduce((a, p) => a + (p.profit || 0), 0);
+  const egpProfit = egp.reduce((a, p) => a + (p.profit || 0), 0);
+  const clients = new Set(list.map(prClient).filter(k => k !== '_none')).size;
+  const services = new Set(list.map(prSvc)).size;
+  return { count: list.length, amount, profit, avg: egp.length ? amount / egp.length : 0, margin: amount ? egpProfit / amount * 100 : 0, clients, services, foreign: list.length - egp.length };
+}
+
+function prMonthMap(list, metric){
+  const m = {};
+  list.forEach(p => { const k = prMonth(p); m[k] = (m[k] || 0) + prVal(p, metric); });
+  return m;
+}
+
+function prDelta(cur, prev){
+  if(!prev && !cur) return '<span style="opacity:.5;">—</span>';
+  if(!prev) return '<span style="color:var(--mint);font-weight:700;">جديد</span>';
+  const d = (cur - prev) / Math.abs(prev) * 100;
+  if(Math.abs(d) < 0.05) return '<span style="opacity:.7;">■ 0%</span>';
+  return `<span dir="ltr" style="unicode-bidi:isolate;color:${d > 0 ? 'var(--mint)' : 'var(--red)'};font-weight:700;">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)}%</span>`;
+}
+
+function prMethodName(k){ return k === 'other' ? 'أخرى' : receivedMethodLabel(k); }
+function prCardName(id){
+  if(!id || id === '_none') return 'بدون كارت';
+  const c = bankCardById(id);
+  return c ? `${c.bank}${c.label ? ' - ' + c.label : ''} ${c.last4 || ''}`.trim() : 'كارت محذوف';
+}
+function prClientName(g){
+  if(g.key === '_none') return 'بدون وسيلة تواصل';
+  return g.key.startsWith('wa:') ? g.key.slice(3) : (g.sample.contactValue || '').trim();
+}
+
+/* ---------- الرسومات (SVG بدون مكتبات، بنفس أسلوب باقي التطبيق) ---------- */
+function prXLabel(x, y, ym){
+  const [yy, mm] = ym.split('-');
+  return `<text x="${x.toFixed(1)}" y="${y}" text-anchor="middle" font-size="10" fill="currentColor" opacity=".75">${PR_MONTH_NAMES[+mm - 1]}<tspan x="${x.toFixed(1)}" dy="11" opacity=".6">${yy}</tspan></text>`;
+}
+
+function prGrid(pl, pr, pt, ih, W, max, ticks){
+  let g = '';
+  for(let k = 0; k <= ticks; k++){
+    const v = max * k / ticks, y = pt + ih - v / max * ih;
+    g += `<line x1="${pl}" x2="${W - pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="currentColor" opacity=".13"/>`;
+    g += `<text x="${pl - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" opacity=".65">${prShort(v)}</text>`;
+  }
+  return g;
+}
+
+/* أعمدة متجمّعة جنب بعض. series: [{name, color (نص أو دالة على الشهر), values:{ym:val}}] */
+function prSvgColumns(months, series, opts = {}){
+  const W = 640, H = 260, pl = 46, pr = 10, pt = 22, pb = 44;
+  const iw = W - pl - pr, ih = H - pt - pb, n = months.length;
+  const max = Math.max(1, ...series.flatMap(s => months.map(m => s.values[m] || 0)));
+  const slot = iw / n, groupW = Math.min(slot * 0.8, 60 * series.length), bw = groupW / series.length;
+  let g = prGrid(pl, pr, pt, ih, W, max, 4);
+  months.forEach((ym, i) => {
+    const gx = pl + slot * i + (slot - groupW) / 2;
+    series.forEach((s, si) => {
+      const v = s.values[ym] || 0, h = v / max * ih, x = gx + si * bw, y = pt + ih - h;
+      const col = typeof s.color === 'function' ? s.color(ym) : s.color;
+      g += `<rect x="${(x + 1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(0, h).toFixed(1)}" rx="3" fill="${col}"><title>${escapeHtml(s.name)} — ${prMonthShortFull(ym)}: ${prNum(v, opts.metric)}</title></rect>`;
+      if(n <= 9 && v > 0) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor">${prShort(v)}</text>`;
+    });
+    g += prXLabel(pl + slot * i + slot / 2, H - 24, ym);
+  });
+  if(opts.avg != null && opts.avg > 0){
+    const y = pt + ih - opts.avg / max * ih;
+    g += `<line x1="${pl}" x2="${W - pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#F5A524" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" style="direction:ltr;width:100%;" role="img">${g}</svg>`;
+}
+
+/* أعمدة متراكبة (كل عمود شهر مقسوم على فئات). series: [{name,color,values:{ym:val}}] */
+function prSvgStacked(months, series, metric){
+  const W = 640, H = 270, pl = 46, pr = 10, pt = 22, pb = 44;
+  const iw = W - pl - pr, ih = H - pt - pb, n = months.length;
+  const totals = months.map(ym => series.reduce((a, s) => a + (s.values[ym] || 0), 0));
+  const max = Math.max(1, ...totals);
+  const slot = iw / n, bw = Math.min(52, slot * 0.64);
+  let g = prGrid(pl, pr, pt, ih, W, max, 4);
+  months.forEach((ym, i) => {
+    const cx = pl + slot * i + slot / 2;
+    let y = pt + ih;
+    series.forEach(s => {
+      const v = s.values[ym] || 0;
+      if(v <= 0) return;
+      const h = v / max * ih; y -= h;
+      g += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${s.color}"><title>${escapeHtml(s.name)} — ${prMonthShortFull(ym)}: ${prNum(v, metric)}</title></rect>`;
+    });
+    if(totals[i] > 0) g += `<text x="${cx.toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor">${prShort(totals[i])}</text>`;
+    g += prXLabel(cx, H - 24, ym);
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" style="direction:ltr;width:100%;" role="img">${g}</svg>`;
+}
+
+function prMonthShortFull(ym){ const [y, m] = ym.split('-'); return `${PR_MONTH_NAMES[+m - 1]} ${y}`; }
+
+function prSvgDonut(items, total, unit){
+  const R = 70, C = 2 * Math.PI * R;
+  let off = 0, segs = '';
+  items.forEach(it => {
+    const len = total ? it.value / total * C : 0;
+    segs += `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${it.color}" stroke-width="34" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 100 100)"><title>${escapeHtml(it.name)}: ${execMoney(it.value)}</title></circle>`;
+    off += len;
+  });
+  return `<svg viewBox="0 0 200 200" style="direction:ltr;width:100%;max-width:230px;" role="img">
+    ${segs}
+    <text x="100" y="96" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">${execMoney(total)}</text>
+    <text x="100" y="114" text-anchor="middle" font-size="10" fill="currentColor" opacity=".65">${unit}</text></svg>`;
+}
+
+/* منحنى تراكمي يوم بيوم لشهرين (a و b مصفوفات تراكمية) */
+function prSvgCumul(a, b, daysInView){
+  const W = 640, H = 240, pl = 50, pr = 14, pt = 16, pb = 30;
+  const iw = W - pl - pr, ih = H - pt - pb, D = Math.max(2, daysInView);
+  const max = Math.max(1, ...a, ...b);
+  const X = i => pl + i * iw / (D - 1);
+  const Y = v => pt + ih - v / max * ih;
+  let g = prGrid(pl, pr, pt, ih, W, max, 4);
+  const line = (arr, col, w) => arr.length ? `<polyline points="${arr.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>` : '';
+  g += line(b, PR_GREY, 2) + line(a, '#2DD4BF', 2.8);
+  [[a, '#2DD4BF'], [b, PR_GREY]].forEach(([arr, col]) => { if(arr.length) g += `<circle cx="${X(arr.length - 1).toFixed(1)}" cy="${Y(arr[arr.length - 1]).toFixed(1)}" r="4" fill="${col}"/>`; });
+  for(let d = 1; d <= D; d++){
+    if(d === 1 || d % 5 === 0 || d === D) g += `<text x="${X(d - 1).toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="10" fill="currentColor" opacity=".7">${d}</text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" style="direction:ltr;width:100%;" role="img">${g}</svg>`;
+}
+
+/* خريطة حرارية (جدول ملوّن): rows/cols = [{key,label}] */
+function prHeatmap(title, rows, cols, getVal, metric){
+  let max = 0;
+  rows.forEach(r => cols.forEach(c => { max = Math.max(max, getVal(r.key, c.key)); }));
+  const fmt = v => metric === 'count' ? String(Math.round(v)) : prShort(v);
+  const body = rows.map(r => {
+    let tot = 0;
+    const tds = cols.map(c => {
+      const v = getVal(r.key, c.key); tot += v;
+      const st = v > 0 ? `background:rgba(45,212,191,${(0.12 + 0.6 * v / (max || 1)).toFixed(2)});` : 'opacity:.45;';
+      return `<td style="${st}" title="${prNum(v, metric)}">${v > 0 ? fmt(v) : '·'}</td>`;
+    }).join('');
+    return `<tr><td style="text-align:right;white-space:nowrap;">${r.label}</td>${tds}<td style="font-weight:700;">${fmt(tot)}</td></tr>`;
+  }).join('');
+  return `<div style="overflow-x:auto;margin-bottom:22px;"><table style="width:100%;text-align:center;font-size:12px;"><thead><tr><th style="text-align:right;">${title}</th>${cols.map(c => `<th>${c.label}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+const prTile = (title, val, sub, border) => `<div class="card" style="cursor:default;${border ? 'border-color:' + border + ';' : ''}">
+  <p class="client" style="margin-bottom:6px;">${title}</p>
+  <p class="store" style="font-size:21px;${border ? 'color:' + border + ';' : ''}">${val}</p>
+  ${sub ? `<p style="margin:6px 0 0;font-size:11.5px;">${sub}</p>` : ''}</div>`;
+
+const prLegend = items => items.map(it => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13.5px;">
+  <span style="width:12px;height:12px;border-radius:3px;background:${it.color};flex:none;"></span>
+  <span style="flex:1;">${it.label != null ? it.label : escapeHtml(it.name)}</span>
+  <b>${it.pct}</b>
+  <span style="opacity:.7;min-width:78px;text-align:left;">${it.num}</span></div>`).join('');
+
+function prInsightsHtml(items){
+  return items.length ? `<div class="section-title">أهم الملاحظات</div><ul style="margin:0 0 22px;padding:0 20px 0 0;line-height:2;font-size:14px;">${items.map(t => `<li>${t}</li>`).join('')}</ul>` : '';
+}
+
+/* دونات + دليل ألوان لمجموعات (أعلى 7 + أخرى) */
+function prDonutBlock(groups, total, metric, nameFn){
+  const top = groups.slice(0, 7), rest = groups.slice(7);
+  const items = top.map((x, i) => ({ name: nameFn(x), value: x.total, color: EXEC_COLORS[i] }));
+  const restSum = rest.reduce((a, x) => a + x.total, 0);
+  if(restSum > 0) items.push({ name: `أخرى (${rest.length})`, value: restSum, color: PR_GREY });
+  items.forEach(it => { it.pct = (it.value / (total || 1) * 100).toFixed(1) + '%'; it.num = prNum(it.value, metric); });
+  return `<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center;justify-content:center;margin-bottom:22px;">
+    <div style="flex:none;width:230px;">${prSvgDonut(items, total, prUnit(metric))}</div>
+    <div style="flex:1;min-width:230px;">${prLegend(items)}</div></div>`;
+}
+
+/* أعمدة متراكبة لأعلى 6 فئات + أخرى على الشهور */
+function prStackedBlock(groups, months, metric, nameFn){
+  const top = groups.slice(0, 6), rest = groups.slice(6);
+  const series = top.map((x, i) => ({ name: nameFn(x), color: EXEC_COLORS[i], values: x.months }));
+  if(rest.length){
+    const vals = {};
+    rest.forEach(x => Object.entries(x.months).forEach(([m, v]) => { vals[m] = (vals[m] || 0) + v; }));
+    series.push({ name: 'أخرى', color: PR_GREY, values: vals });
+  }
+  return `${prSvgStacked(months, series, metric)}
+    <div style="display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin:6px 0 22px;font-size:12.5px;">
+      ${series.map(s => `<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:11px;height:11px;border-radius:3px;background:${s.color};"></span>${escapeHtml(s.name)}</span>`).join('')}</div>`;
+}
+
+/* بيشيل الشهر الحالي من القايمة لو لسه ما خلصش، عشان المقارنة تبقى بين شهرين كاملين */
+function prCompleteMonths(monthsAsc){
+  const now = new Date(), curYm = toISODateLocal(now).slice(0, 7);
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return (monthsAsc[monthsAsc.length - 1] === curYm && now.getDate() < lastDay) ? monthsAsc.slice(0, -1) : monthsAsc;
+}
+function prLastTwoDelta(g, monthsAsc){
+  monthsAsc = prCompleteMonths(monthsAsc);
+  if(monthsAsc.length < 2) return '—';
+  const a = monthsAsc[monthsAsc.length - 1], b = monthsAsc[monthsAsc.length - 2];
+  return prDelta(g.months[a] || 0, g.months[b] || 0);
+}
+
+/* ---------- العرض: نظرة عامة ---------- */
+function prViewOverview(list, monthsAsc, shown, metric){
+  const S = prSummary(list);
+  const byMonthAmt = prMonthMap(list, 'amount'), byMonthProfit = prMonthMap(list, 'profit'), byMonthCnt = prMonthMap(list, 'count');
+  let html = `<div class="cards" style="margin-bottom:20px;">
+    ${prTile('إجمالي المستلم', `${execMoney(S.amount)} <span style="font-size:.6em;">ج.م</span>`, S.foreign ? `غير شامل ${S.foreign} دفعة بعملة أجنبية` : '', 'var(--mint)')}
+    ${prTile('إجمالي الربح', `${execMoney(S.profit)} <span style="font-size:.6em;">ج.م</span>`, `هامش ${S.margin.toFixed(1)}%`, 'var(--amber)')}
+    ${prTile('عدد الدفعات', S.count, `متوسط الدفعة ${execMoney(S.avg)} ج.م`)}
+    ${prTile('العملاء', S.clients, `${S.services} خدمة`)}
+  </div>`;
+
+  const ins = [];
+  const mmetric = prMonthMap(list, metric);
+  const vals = monthsAsc.map(m => ({ m, v: mmetric[m] || 0 }));
+  if(vals.length){
+    const best = vals.reduce((b, x) => x.v > b.v ? x : b, vals[0]);
+    ins.push(`أفضل شهر (${PR_METRICS[metric]}) هو <b>${prMonthShortFull(best.m)}</b> بقيمة <b>${prNum(best.v, metric)} ${prUnit(metric)}</b>.`);
+    if(vals.length > 1){
+      const worst = vals.reduce((b, x) => x.v < b.v ? x : b, vals[0]);
+      ins.push(`أضعف شهر <b>${prMonthShortFull(worst.m)}</b> بقيمة ${prNum(worst.v, metric)} ${prUnit(metric)}.`);
+      const last = vals[vals.length - 1], prev = vals[vals.length - 2];
+      if(prev.v > 0){
+        const d = (last.v - prev.v) / prev.v * 100;
+        ins.push(`${prMonthShortFull(last.m)} ${d >= 0 ? 'أعلى' : 'أقل'} من ${prMonthShortFull(prev.m)} بنسبة <b>${Math.abs(d).toFixed(1)}%</b>${last.m === toISODateLocal(new Date()).slice(0, 7) ? ' (الشهر الحالي لسه ما خلصش، قارنه لحد نفس اليوم من تبويب "الشهور")' : ''}.`);
+      }
+      ins.push(`متوسط الشهر: <b>${prNum(vals.reduce((a, x) => a + x.v, 0) / vals.length, metric)} ${prUnit(metric)}</b> على ${vals.length} شهور.`);
+    }
+  }
+  const svcs = prGroup(list, prSvc, metric), cl = prGroup(list.filter(p => prClient(p) !== '_none'), prClient, metric);
+  const tot = svcs.reduce((a, x) => a + x.total, 0);
+  if(svcs.length && tot > 0) ins.push(`أكبر خدمة <b>${escapeHtml(svcs[0].key)}</b> بنسبة ${(svcs[0].total / tot * 100).toFixed(1)}% من الإجمالي.`);
+  if(cl.length >= 3 && tot > 0){
+    const top3 = cl.slice(0, 3).reduce((a, x) => a + x.total, 0);
+    ins.push(`أعلى 3 عملاء بيمثلوا <b>${(top3 / tot * 100).toFixed(0)}%</b> من الإجمالي.`);
+  }
+  html += prInsightsHtml(ins);
+
+  html += `<div class="section-title">المستلم والربح شهر بشهر</div>
+    <div style="display:flex;gap:14px;justify-content:center;font-size:12.5px;margin-bottom:4px;">
+      <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#2DD4BF;margin-left:6px;"></span>المستلم</span>
+      <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#F5A524;margin-left:6px;"></span>الربح</span></div>
+    ${prSvgColumns(shown, [{ name: 'المستلم', color: '#2DD4BF', values: byMonthAmt }, { name: 'الربح', color: '#F5A524', values: byMonthProfit }], { metric: 'amount' })}
+    <div style="margin-bottom:22px;"></div>`;
+
+  html += `<div class="section-title">عدد الدفعات شهر بشهر</div>${prSvgColumns(shown, [{ name: 'الدفعات', color: '#6C8CFF', values: byMonthCnt }], { metric: 'count' })}<div style="margin-bottom:22px;"></div>`;
+
+  const rows = [...shown].reverse();
+  html += `<div class="section-title">جدول الشهور</div><div style="overflow-x:auto;"><table style="width:100%;text-align:center;"><thead><tr><th>الشهر</th><th>الدفعات</th><th>المستلم</th><th>التغيّر</th><th>الربح</th><th>التغيّر</th><th>الهامش</th></tr></thead><tbody>
+    ${rows.map(m => {
+      const i = monthsAsc.indexOf(m), pm = i > 0 ? monthsAsc[i - 1] : null;
+      const egpAmt = byMonthAmt[m] || 0, pr = byMonthProfit[m] || 0;
+      const egpProfit = list.filter(p => prMonth(p) === m && prIsEgp(p)).reduce((a, p) => a + (p.profit || 0), 0);
+      return `<tr><td style="text-align:right;">${prMonthShortFull(m)}</td><td>${byMonthCnt[m] || 0}</td><td>${execMoney(egpAmt)}</td><td>${pm ? prDelta(egpAmt, byMonthAmt[pm] || 0) : '—'}</td><td>${execMoney(pr)}</td><td>${pm ? prDelta(pr, byMonthProfit[pm] || 0) : '—'}</td><td>${egpAmt ? (egpProfit / egpAmt * 100).toFixed(1) + '%' : '—'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  return html;
+}
+
+/* ---------- العرض: الخدمات ---------- */
+function prViewServices(list, monthsAsc, shown, metric){
+  const g = prGroup(list, prSvc, metric);
+  const total = g.reduce((a, x) => a + x.total, 0);
+  const ins = [];
+  if(g.length && total > 0){
+    ins.push(`أكبر خدمة <b>${escapeHtml(g[0].key)}</b> (${(g[0].total / total * 100).toFixed(1)}% من ${PR_METRICS[metric]}).`);
+    const byProfit = [...g].sort((a, b) => b.profit - a.profit)[0];
+    if(byProfit && byProfit.key !== g[0].key && metric !== 'profit') ins.push(`أعلى خدمة ربحًا <b>${escapeHtml(byProfit.key)}</b> (${execMoney(byProfit.profit)} ج.م).`);
+    const withM = g.filter(x => x.eAmt > 0).map(x => ({ x, mg: x.eProfit / x.eAmt * 100 })).sort((a, b) => b.mg - a.mg);
+    if(withM.length > 1) ins.push(`أعلى هامش ربح <b>${escapeHtml(withM[0].x.key)}</b> (${withM[0].mg.toFixed(1)}%)، وأقل هامش <b>${escapeHtml(withM[withM.length - 1].x.key)}</b> (${withM[withM.length - 1].mg.toFixed(1)}%).`);
+    const cm = prCompleteMonths(monthsAsc);
+    if(cm.length >= 2){
+      const a = cm[cm.length - 1], b = cm[cm.length - 2];
+      const mv = g.map(x => ({ x, d: (x.months[a] || 0) - (x.months[b] || 0), pv: x.months[b] || 0 })).filter(o => o.pv > 0).sort((p, q) => Math.abs(q.d) - Math.abs(p.d))[0];
+      if(mv && mv.d !== 0) ins.push(`أكبر حركة بين ${prMonthShortFull(b)} و${prMonthShortFull(a)}: <b>${escapeHtml(mv.x.key)}</b> ${mv.d > 0 ? 'زادت' : 'قلّت'} ${prNum(Math.abs(mv.d), metric)} ${prUnit(metric)}.`);
+    }
+  }
+  let html = prInsightsHtml(ins);
+  html += `<div class="section-title">توزيع ${PR_METRICS[metric]} على الخدمات</div>${prDonutBlock(g, total, metric, x => x.key)}`;
+  html += `<div class="section-title">مقارنة الخدمات ببعض</div><div style="margin-bottom:22px;">${svgHBars(g.slice(0, 10).map((x, i) => ({ label: x.key, cur: x.total, color: EXEC_COLORS[i % EXEC_COLORS.length] })))}</div>`;
+  html += `<div class="section-title">الخدمات شهر بشهر</div>${prStackedBlock(g, shown, metric, x => x.key)}`;
+  const top = g.slice(0, 10);
+  html += `<div class="section-title">خريطة حرارية: الخدمة × الشهر</div>${prHeatmap('الخدمة', top.map(x => ({ key: x.key, label: escapeHtml(x.key) })), shown.map(m => ({ key: m, label: PR_MONTH_NAMES[+m.slice(5) - 1] + ' ' + m.slice(2, 4) })), (r, c) => (top.find(x => x.key === r).months[c] || 0), metric)}`;
+  html += `<div class="section-title">تفصيل الخدمات</div><div style="overflow-x:auto;"><table style="width:100%;text-align:center;"><thead><tr><th>الخدمة</th><th>الدفعات</th><th>المستلم</th><th>الربح</th><th>الهامش</th><th>متوسط الدفعة</th><th>${PR_METRICS[metric]} %</th><th>آخر شهر كامل عن اللي قبله</th></tr></thead><tbody>
+    ${g.map(x => `<tr><td style="text-align:right;">${escapeHtml(x.key)}</td><td>${x.count}</td><td>${execMoney(x.amount)}</td><td>${execMoney(x.profit)}</td><td>${x.eAmt ? (x.eProfit / x.eAmt * 100).toFixed(1) + '%' : '—'}</td><td>${x.count ? execMoney(x.amount / x.count) : '—'}</td><td>${(x.total / (total || 1) * 100).toFixed(1)}%</td><td>${prLastTwoDelta(x, monthsAsc)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  return html;
+}
+
+/* ---------- العرض: طرق الدفع والكروت ---------- */
+function prViewMethods(list, monthsAsc, shown, metric){
+  const gm = prGroup(list, prMethod, metric);
+  const total = gm.reduce((a, x) => a + x.total, 0);
+  const ins = [];
+  if(gm.length && total > 0){
+    ins.push(`أكتر طريقة استلام <b>${prMethodName(gm[0].key)}</b> (${(gm[0].total / total * 100).toFixed(1)}%).`);
+    if(gm.length > 1) ins.push(`أقل طريقة <b>${prMethodName(gm[gm.length - 1].key)}</b> (${(gm[gm.length - 1].total / total * 100).toFixed(1)}%).`);
+  }
+  let html = prInsightsHtml(ins);
+  html += `<div class="section-title">طرق استلام الفلوس من العملاء</div>${prDonutBlock(gm, total, metric, x => prMethodName(x.key))}`;
+  html += `<div class="section-title">طرق الاستلام شهر بشهر</div>${prStackedBlock(gm, shown, metric, x => prMethodName(x.key))}`;
+
+  const svcG = prGroup(list, prSvc, metric).slice(0, 8);
+  const cross = {};
+  list.forEach(p => { const k = prSvc(p) + '||' + prMethod(p); cross[k] = (cross[k] || 0) + prVal(p, metric); });
+  html += `<div class="section-title">خريطة حرارية: الخدمة × طريقة الدفع</div>${prHeatmap('الخدمة', svcG.map(x => ({ key: x.key, label: escapeHtml(x.key) })), gm.map(x => ({ key: x.key, label: prMethodName(x.key) })), (r, c) => cross[r + '||' + c] || 0, metric)}`;
+
+  html += `<div class="section-title">تفصيل طرق الاستلام</div><div style="overflow-x:auto;"><table style="width:100%;text-align:center;"><thead><tr><th>الطريقة</th><th>الدفعات</th><th>المستلم</th><th>الربح</th><th>متوسط الدفعة</th><th>النسبة</th><th>آخر شهر كامل عن اللي قبله</th></tr></thead><tbody>
+    ${gm.map(x => `<tr><td style="text-align:right;">${prMethodName(x.key)}</td><td>${x.count}</td><td>${execMoney(x.amount)}</td><td>${execMoney(x.profit)}</td><td>${x.count ? execMoney(x.amount / x.count) : '—'}</td><td>${(x.total / (total || 1) * 100).toFixed(1)}%</td><td>${prLastTwoDelta(x, monthsAsc)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+
+  /* الكروت اللي اتدفع منها */
+  const withCard = list.filter(p => p.cardId);
+  html += `<div class="section-title" style="margin-top:34px;">الكروت اللي اتدفع منها</div>`;
+  if(!withCard.length){
+    html += `<div class="empty">مفيش دفعات متسجّل عليها كارت في الفترة دي.</div>`;
+    return html;
+  }
+  const noCard = list.length - withCard.length;
+  const gc = prGroup(withCard, prCardKey, metric, true);
+  const totalC = gc.reduce((a, x) => a + x.total, 0);
+  const cardLabel = metric === 'amount' ? 'قيمة المعاملات على الكارت' : PR_METRICS[metric];
+  html += `<p style="margin:0 0 10px;font-size:12.5px;opacity:.75;">المقياس هنا: ${cardLabel}${noCard ? ` &middot; ${noCard} دفعة من غير كارت مش محسوبة` : ''}.</p>`;
+  html += prDonutBlock(gc, totalC, metric, x => prCardName(x.key));
+  html += `<div style="margin-bottom:22px;">${svgHBars(gc.slice(0, 10).map((x, i) => ({ label: prCardName(x.key), cur: x.total, color: EXEC_COLORS[i % EXEC_COLORS.length] })))}</div>`;
+  html += `<div class="section-title">الكروت شهر بشهر</div>${prStackedBlock(gc, shown, metric, x => prCardName(x.key))}`;
+  html += `<div style="overflow-x:auto;"><table style="width:100%;text-align:center;"><thead><tr><th>الكارت</th><th>المعاملات</th><th>قيمة المعاملات</th><th>العمولة</th><th>الكاش باك</th><th>صافي (كاش باك − عمولة)</th><th>ربح الدفعات</th></tr></thead><tbody>
+    ${gc.map(x => { const net = x.cashback - x.commission; return `<tr><td style="text-align:right;">${escapeHtml(prCardName(x.key))}</td><td>${x.count}</td><td>${execMoney(x.cost)}</td><td>${execMoney(x.commission)}</td><td>${execMoney(x.cashback)}</td><td style="color:${net >= 0 ? 'var(--mint)' : 'var(--red)'};font-weight:700;">${execMoney(net)}</td><td>${execMoney(x.profit)}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+  return html;
+}
+
+/* ---------- العرض: الشهور (شهر مقابل شهر + كل شهر مقابل باقي الشهور) ---------- */
+function prViewMonths(list, monthsAsc, shown, metric){
+  if(monthsAsc.length < 2) return `<div class="empty">محتاج دفعات في شهرين على الأقل عشان المقارنة.</div>`;
+  const curYm = toISODateLocal(new Date()).slice(0, 7), todayDay = new Date().getDate();
+  if(!monthsAsc.includes(payRepA)){
+    // لو إحنا في أول أيام الشهر، الشهر الحالي لسه فاضي تقريبًا، فنبدأ بآخر شهر كامل
+    const cands = todayDay < 7 ? monthsAsc.filter(m => m !== curYm) : monthsAsc;
+    payRepA = cands[cands.length - 1] || monthsAsc[monthsAsc.length - 1];
+  }
+  if(!monthsAsc.includes(payRepB) || payRepB === payRepA) payRepB = monthsAsc.filter(m => m !== payRepA).slice(-1)[0] || monthsAsc[0];
+  const A = payRepA, B = payRepB;
+  const partial = (A === curYm || B === curYm);
+  const cut = (partial && payRepSameDay) ? todayDay : 99;
+  const inM = (p, ym) => prMonth(p) === ym && prDay(p) <= cut;
+  const LA = list.filter(p => inM(p, A)), LB = list.filter(p => inM(p, B));
+  const nameA = prMonthShortFull(A), nameB = prMonthShortFull(B);
+
+  const sel = (id, val) => `<select style="flex:1;min-width:150px;" onchange="${id}=this.value;render();">${[...monthsAsc].reverse().map(m => `<option value="${m}" ${m === val ? 'selected' : ''}>${prMonthShortFull(m)}</option>`).join('')}</select>`;
+  let html = `<div class="no-print" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
+    <div style="flex:1;min-width:150px;"><label style="margin-top:0;">الشهر الأساسي</label>${sel('payRepA', A)}</div>
+    <div style="flex:1;min-width:150px;"><label style="margin-top:0;">يتقارن بـ</label>${sel('payRepB', B)}</div>
+    ${partial ? `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin:0 0 8px;cursor:pointer;"><input type="checkbox" style="width:auto;" ${payRepSameDay ? 'checked' : ''} onchange="payRepSameDay=this.checked;render();">قارن لحد يوم ${todayDay} بس من الشهرين (عشان الشهر الحالي لسه ما خلصش)</label>` : ''}
+  </div>`;
+  html += `<p style="margin:0 0 16px;font-size:13px;"><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#2DD4BF;margin-left:6px;"></span><b>${nameA}</b> (الأساسي) &nbsp; <span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${PR_GREY};margin-left:6px;"></span><b>${nameB}</b> (للمقارنة)${cut < 99 ? ` &middot; لحد يوم ${cut}` : ''}</p>`;
+
+  const SA = prSummary(LA), SB = prSummary(LB);
+  const kpi = [['عدد الدفعات', SA.count, SB.count, v => v], ['المستلم (ج.م)', SA.amount, SB.amount, execMoney], ['الربح (ج.م)', SA.profit, SB.profit, execMoney], ['هامش الربح', SA.margin, SB.margin, v => v.toFixed(1) + '%'], ['متوسط الدفعة (ج.م)', SA.avg, SB.avg, execMoney], ['عدد العملاء', SA.clients, SB.clients, v => v], ['عدد الخدمات', SA.services, SB.services, v => v]];
+  html += `<div class="section-title">${nameA} مقابل ${nameB}</div><div style="overflow-x:auto;margin-bottom:22px;"><table style="width:100%;text-align:center;"><thead><tr><th>المقياس</th><th>${nameA}</th><th>${nameB}</th><th>الفرق</th></tr></thead><tbody>
+    ${kpi.map(([t, a, b, f]) => `<tr><td style="text-align:right;">${t}</td><td>${f(a)}</td><td>${f(b)}</td><td>${t === 'هامش الربح' ? `<span dir="ltr" style="unicode-bidi:isolate;color:${a >= b ? 'var(--mint)' : 'var(--red)'};font-weight:700;">${a >= b ? '▲' : '▼'} ${Math.abs(a - b).toFixed(1)} نقطة</span>` : prDelta(a, b)}</td></tr>`).join('')}</tbody></table></div>`;
+
+  const cmpRows = (groupFn, nameFn, n) => {
+    const ga = {}, gb = {};
+    prGroup(LA, groupFn, metric).forEach(x => ga[x.key] = x); prGroup(LB, groupFn, metric).forEach(x => gb[x.key] = x);
+    const keys = [...new Set([...Object.keys(ga), ...Object.keys(gb)])];
+    return keys.map(k => ({ label: nameFn(ga[k] || gb[k]), cur: (ga[k] || {}).total || 0, prev: (gb[k] || {}).total || 0, color: '#2DD4BF' })).sort((p, q) => Math.max(q.cur, q.prev) - Math.max(p.cur, p.prev)).slice(0, n);
+  };
+  const block = (title, rows) => rows.length ? `<div class="section-title">${title}</div><p style="margin:0 0 6px;font-size:12px;opacity:.7;">الشريط الملوّن لـ ${nameA}، والرمادي لـ ${nameB}.</p><div style="margin-bottom:22px;">${svgHBars(rows, { prev: true })}</div>` : '';
+  html += block('الخدمات: شهر مقابل شهر', cmpRows(prSvc, x => x.key, 8));
+  html += block('طرق الدفع: شهر مقابل شهر', cmpRows(prMethod, x => prMethodName(x.key), 6));
+  html += block('أعلى العملاء: شهر مقابل شهر', cmpRows(prClient, x => prClientName(x), 8));
+
+  /* منحنى تراكمي بالأيام */
+  const dim = ym => new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate();
+  const cumul = (L, ym) => {
+    const days = Math.min(dim(ym), cut), arr = []; let run = 0;
+    for(let d = 1; d <= days; d++){ run += L.filter(p => prDay(p) === d).reduce((s, p) => s + prVal(p, metric), 0); arr.push(run); }
+    return arr;
+  };
+  html += `<div class="section-title">التراكم يوم بيوم (${PR_METRICS[metric]})</div>
+    <p style="margin:0 0 6px;font-size:12px;opacity:.7;">الخط الملوّن لـ ${nameA}، والرمادي لـ ${nameB}.</p>
+    <div style="margin-bottom:22px;">${prSvgCumul(cumul(LA, A), cumul(LB, B), Math.max(dim(A), dim(B)))}</div>`;
+
+  /* كل شهر مقابل باقي الشهور */
+  const mm = prMonthMap(list, metric);
+  const vals = monthsAsc.map(m => ({ m, v: mm[m] || 0 }));
+  const sum = vals.reduce((a, x) => a + x.v, 0), n = vals.length;
+  const ranked = [...vals].sort((a, b) => b.v - a.v);
+  html += `<div class="section-title">كل شهر مقابل باقي الشهور</div>
+    <p style="margin:0 0 6px;font-size:12px;opacity:.7;">الخط البرتقالي المنقّط هو متوسط كل الشهور (${prNum(sum / n, metric)} ${prUnit(metric)}). الأخضر ${nameA}، والأزرق ${nameB}، والرمادي الباقي.</p>
+    ${prSvgColumns(shown, [{ name: PR_METRICS[metric], color: ym => ym === A ? '#2DD4BF' : ym === B ? '#6C8CFF' : PR_GREY, values: mm }], { metric, avg: sum / n })}
+    <div style="overflow-x:auto;margin-top:14px;"><table style="width:100%;text-align:center;"><thead><tr><th>الشهر</th><th>${PR_METRICS[metric]}</th><th>متوسط باقي الشهور</th><th>الفرق</th><th>الترتيب</th></tr></thead><tbody>
+    ${[...vals].reverse().map(x => { const others = (sum - x.v) / (n - 1); return `<tr><td style="text-align:right;">${prMonthShortFull(x.m)}</td><td>${prNum(x.v, metric)}</td><td>${prNum(others, metric)}</td><td>${prDelta(x.v, others)}</td><td>${ranked.findIndex(r => r.m === x.m) + 1} من ${n}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+  return html;
+}
+
+/* ---------- العرض: العملاء ---------- */
+function prViewClients(list, monthsAsc, shown, metric){
+  const known = list.filter(p => prClient(p) !== '_none');
+  const noContact = list.length - known.length;
+  if(!known.length) return `<div class="empty">مفيش دفعات عليها وسيلة تواصل عشان نجمّع العملاء.</div>`;
+  const g = prGroup(known, prClient, metric);
+  const total = g.reduce((a, x) => a + x.total, 0);
+
+  const firstMonth = {};
+  g.forEach(x => { firstMonth[x.key] = x.first.slice(0, 7); });
+  const newBy = {}, retBy = {};
+  monthsAsc.forEach(m => {
+    const act = new Set(known.filter(p => prMonth(p) === m).map(prClient));
+    newBy[m] = [...act].filter(k => firstMonth[k] === m).length;
+    retBy[m] = act.size - newBy[m];
+  });
+  const repeat = g.filter(x => Object.keys(x.months).length >= 2).length;
+
+  const ins = [];
+  ins.push(`<b>${g.length}</b> عميل، منهم <b>${repeat}</b> (${(repeat / g.length * 100).toFixed(0)}%) دفعوا في أكتر من شهر.`);
+  if(total > 0){
+    ins.push(`أكبر عميل <b>${prLtr(prClientName(g[0]))}</b> بنسبة ${(g[0].total / total * 100).toFixed(1)}% من ${PR_METRICS[metric]}.`);
+    if(g.length >= 5) ins.push(`أعلى 5 عملاء بيمثلوا <b>${(g.slice(0, 5).reduce((a, x) => a + x.total, 0) / total * 100).toFixed(0)}%</b> من الإجمالي${g.slice(0, 5).reduce((a, x) => a + x.total, 0) / total > 0.6 ? ' (اعتماد عالي على عدد قليل من العملاء)' : ''}.`);
+  }
+  const lastM = monthsAsc[monthsAsc.length - 1];
+  if(lastM) ins.push(`في ${prMonthShortFull(lastM)}: <b>${newBy[lastM]}</b> عميل جديد و<b>${retBy[lastM]}</b> عميل راجع.`);
+  if(noContact) ins.push(`<span style="color:var(--amber);">⚠ ${noContact} دفعة من غير وسيلة تواصل مش داخلة في تقرير العملاء.</span>`);
+
+  let html = prInsightsHtml(ins);
+  html += `<div class="section-title">توزيع ${PR_METRICS[metric]} على العملاء</div>${prDonutBlock(g, total, metric, x => prClientName(x))}`;
+  html += `<div class="section-title">أعلى العملاء</div><div style="margin-bottom:22px;">${svgHBars(g.slice(0, 10).map((x, i) => ({ label: prClientName(x), cur: x.total, color: EXEC_COLORS[i % EXEC_COLORS.length] })))}</div>`;
+  html += `<div class="section-title">عملاء جدد مقابل راجعين (كل شهر)</div>
+    ${prSvgStacked(shown, [{ name: 'عملاء راجعين', color: '#6C8CFF', values: retBy }, { name: 'عملاء جدد', color: '#2DD4BF', values: newBy }], 'count')}
+    <div style="display:flex;gap:16px;justify-content:center;font-size:12.5px;margin:6px 0 22px;">
+      <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#2DD4BF;margin-left:6px;"></span>جدد (أول دفعة ليهم في الشهر ده)</span>
+      <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#6C8CFF;margin-left:6px;"></span>راجعين</span></div>`;
+  const top = g.slice(0, 10);
+  html += `<div class="section-title">خريطة حرارية: العميل × الشهر</div>${prHeatmap('العميل', top.map(x => ({ key: x.key, label: prLtr(prClientName(x)) })), shown.map(m => ({ key: m, label: PR_MONTH_NAMES[+m.slice(5) - 1] + ' ' + m.slice(2, 4) })), (r, c) => (top.find(x => x.key === r).months[c] || 0), metric)}`;
+  html += `<div class="section-title">تفصيل العملاء</div><div style="overflow-x:auto;"><table style="width:100%;text-align:center;"><thead><tr><th>العميل</th><th>الدفعات</th><th>المستلم</th><th>الربح</th><th>أشهر نشاط</th><th>أكتر خدمة</th><th>أول دفعة</th><th>آخر دفعة</th><th>آخر شهر كامل عن اللي قبله</th></tr></thead><tbody>
+    ${g.slice(0, 50).map(x => { const topSvc = Object.entries(x.svcs).sort((a, b) => b[1] - a[1])[0]; return `<tr><td style="text-align:right;">${prLtr(prClientName(x))}</td><td>${x.count}</td><td>${execMoney(x.amount)}</td><td>${execMoney(x.profit)}</td><td>${Object.keys(x.months).length}</td><td>${escapeHtml(topSvc ? topSvc[0] : '—')}</td><td>${x.first}</td><td>${x.last}</td><td>${prLastTwoDelta(x, monthsAsc)}</td></tr>`; }).join('')}
+    </tbody></table></div>${g.length > 50 ? `<p style="font-size:12px;opacity:.7;">معروض أعلى 50 عميل من ${g.length}.</p>` : ''}`;
+  return html;
+}
+
+/* ---------- التبويب نفسه ---------- */
+function renderPayReportsTab(){
+  const list = prData();
+  const metric = payRepMetric;
+  const monthsAsc = [...new Set(list.map(prMonth))].sort();
+  const shown = monthsAsc.slice(-12);
+  const pill = (active, onclick, text) => `<button class="month-pill ${active ? 'active' : ''}" onclick="${onclick}">${text}</button>`;
+
+  let html = `<p class="sub">تقارير بالرسومات تقارن المدفوعات بين الخدمات وطرق الدفع والشهور والعملاء</p>
+    <div class="month-pills no-print">${Object.entries(PR_VIEWS).map(([k, t]) => pill(payRepView === k, `payRepView='${k}';render();`, t)).join('')}</div>
+    <div class="month-pills no-print">${Object.entries(PR_METRICS).map(([k, t]) => pill(metric === k, `payRepMetric='${k}';render();`, t)).join('')}</div>
+    <div class="no-print" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 16px;">
+      <div style="flex:1;min-width:140px;"><label style="margin-top:0;">من تاريخ</label><input type="date" value="${payRepFrom}" onchange="payRepFrom=this.value;render();"></div>
+      <div style="flex:1;min-width:140px;"><label style="margin-top:0;">لحد تاريخ</label><input type="date" value="${payRepTo}" onchange="payRepTo=this.value;render();"></div>
+      <button class="btn btn-ghost" style="flex:none;padding:8px 14px;" onclick="payRepFrom='';payRepTo='';render();">كل الفترة</button>
+      <button class="btn btn-primary" style="flex:none;padding:8px 16px;" onclick="window.print()">🖨 طباعة / PDF</button>
+    </div>`;
+
+  if(!list.length) return html + `<div class="empty">مفيش مدفوعات في الفترة دي.</div>`;
+
+  html += `<div class="print-area" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 20px;">
+    <div style="text-align:center;margin-bottom:18px;">
+      <p style="margin:0 0 3px;font-size:17px;font-weight:700;">تقرير المدفوعات &mdash; ${PR_VIEWS[payRepView]}</p>
+      <p style="margin:0;font-size:12.5px;opacity:.75;">المقياس: ${PR_METRICS[metric]} &middot; من ${monthsAsc.length ? prMonthShortFull(monthsAsc[0]) : ''} إلى ${monthsAsc.length ? prMonthShortFull(monthsAsc[monthsAsc.length - 1]) : ''} &middot; ${list.length} دفعة</p>
+      ${monthsAsc.length > 12 ? `<p style="margin:4px 0 0;font-size:11.5px;opacity:.6;">الرسومات الشهرية بتعرض آخر 12 شهر، والجداول بتشمل كل الفترة.</p>` : ''}
+      ${metric === 'amount' && list.some(p => !prIsEgp(p)) ? `<p style="margin:4px 0 0;font-size:11.5px;color:var(--amber);">المبالغ بالجنيه المصري بس، فيه ${list.filter(p => !prIsEgp(p)).length} دفعة بعملة أجنبية مش محسوبة في "المستلم" (لكن ربحها محسوب).</p>` : ''}
+    </div>`;
+
+  const view = { overview: prViewOverview, services: prViewServices, methods: prViewMethods, months: prViewMonths, clients: prViewClients }[payRepView] || prViewOverview;
+  html += view(list, monthsAsc, shown, metric);
+  html += `<p style="text-align:center;margin:22px 0 0;font-size:11.5px;opacity:.6;">تاريخ إصدار التقرير: ${dmyD(new Date())}</p></div>`;
+  return html;
+}
+
 function switchTab(tab){
   activeTab = tab;
   pendingDeleteId = null;
@@ -3136,7 +3691,7 @@ function switchTab(tab){
 }
 
 const TAB_LABELS = {
-  subs: 'الاشتراكات', payments: 'مدفوعات', profit: 'الربح', services: 'الخدمات',
+  subs: 'الاشتراكات', payments: 'مدفوعات', payreports: 'تقارير المدفوعات', profit: 'الربح', services: 'الخدمات',
   clients: 'العملاء', invoices: 'الفواتير', mall: 'المول', mallcoding: 'تكويد المول', purchases: 'تقارير المشتريات', pricechanges: 'تعديل الأسعار', supplygaps: 'فروق التوريد', ledger: 'مصاريفي', cards: 'كروت وديون', bankcards: 'كروت الدفع'
 };
 
@@ -3177,6 +3732,9 @@ function render(){
     fab.innerHTML = '+ إضافة دفعة';
     fab.onclick = () => openPaymentModal(null);
     html += renderPaymentsTab();
+  } else if(activeTab === 'payreports'){
+    fab.style.display = 'none';
+    html += renderPayReportsTab();
   } else if(activeTab === 'profit'){
     fab.style.display = 'none';
     html += renderProfitTab();
@@ -3535,10 +4093,20 @@ function resetPaymentsFilters(){
 }
 
 /* ====== العملاء (مجمّعة تلقائيًا من الاشتراكات والمدفوعات) ====== */
+/* بتوحّد أرقام مصر: 1027844662 و01027844662 و+201027844662 و00201027844662 كلهم بيبقوا 201027844662 */
+function normalizeEgPhone(v){
+  let d = String(v || '').replace(/\D/g, '');
+  if(d.startsWith('00')) d = d.slice(2);
+  if(d.length === 12 && d.startsWith('20')) return d;
+  if(d.length === 11 && d.startsWith('01')) return '2' + d;
+  if(d.length === 10 && d.startsWith('1')) return '20' + d;
+  return d;
+}
+
 function clientKeyFor(contactMethod, contactValue){
   if(!contactValue || !contactValue.trim()) return null;
   if(contactMethod === 'whatsapp'){
-    const digits = contactValue.replace(/\D/g, '');
+    const digits = normalizeEgPhone(contactValue);
     return digits ? 'wa:' + digits : null;
   }
   return 'ms:' + contactValue.trim().toLowerCase();
