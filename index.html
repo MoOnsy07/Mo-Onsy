@@ -2672,6 +2672,90 @@ async function handlePaymentImportSave(){
   showToast(`تم استيراد ${added} دفعة ✓`);
 }
 
+/* ====== حذف جماعي للمدفوعات ====== */
+let selectedPaymentIds = new Set();
+let pendingBulkDelete = null; // 'selected' | 'filtered'
+
+function getFilteredPayments(){
+  return payments.filter(p => {
+    if(paymentsMonthFilter && (p.paidDate || '').slice(0,7) !== paymentsMonthFilter) return false;
+    if(paymentsDateFrom && (p.paidDate || '') < paymentsDateFrom) return false;
+    if(paymentsDateTo && (p.paidDate || '') > paymentsDateTo) return false;
+    if(paymentsSearchQuery){
+      const q = paymentsSearchQuery.trim().toLowerCase();
+      const pc = bankCardById(p.cardId);
+      const matchService = (p.service || '').toLowerCase().includes(q);
+      const matchContact = (p.contactValue || '').toLowerCase().includes(q);
+      const matchCard = pc ? (pc.bank + ' ' + pc.last4).toLowerCase().includes(q) : false;
+      if(!matchService && !matchContact && !matchCard) return false;
+    }
+    return true;
+  });
+}
+
+function togglePaymentSelected(id, on){
+  if(on) selectedPaymentIds.add(id); else selectedPaymentIds.delete(id);
+  pendingBulkDelete = null;
+  render();
+}
+function togglePaymentsSelectAll(on){
+  selectedPaymentIds = new Set(on ? getFilteredPayments().map(p => p.id) : []);
+  pendingBulkDelete = null;
+  render();
+}
+function clearPaymentsSelection(){
+  selectedPaymentIds = new Set();
+  pendingBulkDelete = null;
+  render();
+}
+
+async function deleteRemotePaymentRows(ids){
+  if(!isConfigured()) return true;
+  let ok = true;
+  for(let i = 0; i < ids.length; i += 50){
+    const chunk = ids.slice(i, i + 50);
+    const list = chunk.map(id => '"' + String(id).replace(/"/g, '') + '"').join(',');
+    try{
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/payments?id=in.(${encodeURIComponent(list)})`, {
+        method: 'DELETE',
+        headers: sbHeaders()
+      });
+      if(!res.ok) ok = false;
+    }catch(e){
+      console.error('bulk delete payments error', e);
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+async function bulkDeletePayments(mode){
+  if(pendingBulkDelete !== mode){
+    pendingBulkDelete = mode;
+    render();
+    return;
+  }
+  pendingBulkDelete = null;
+  const filteredIds = getFilteredPayments().map(p => p.id);
+  const ids = mode === 'selected'
+    ? filteredIds.filter(id => selectedPaymentIds.has(id))
+    : filteredIds;
+  if(ids.length === 0){ render(); return; }
+  const ok = await deleteRemotePaymentRows(ids);
+  if(!ok){
+    await loadPayments();
+    selectedPaymentIds = new Set();
+    render();
+    showToast('حصل خطأ في حذف بعض الدفعات — اتحدّثت القائمة، جرّب تاني', true);
+    return;
+  }
+  const gone = new Set(ids);
+  payments = payments.filter(p => !gone.has(p.id));
+  selectedPaymentIds = new Set();
+  render();
+  showToast(`تم حذف ${ids.length} دفعة ✓`);
+}
+
 let pendingDeletePaymentId = null;
 
 async function deletePayment(id){
@@ -4074,6 +4158,7 @@ function switchPaymentsMonth(val){
   paymentsMonthFilter = val === 'all' ? null : val;
   paymentsDateFrom = '';
   paymentsDateTo = '';
+  selectedPaymentIds = new Set(); pendingBulkDelete = null;
   render();
 }
 
@@ -4082,6 +4167,7 @@ function applyPaymentsFilters(){
   paymentsDateFrom = document.getElementById('paymentsDateFromInput').value;
   paymentsDateTo = document.getElementById('paymentsDateToInput').value;
   if(paymentsDateFrom || paymentsDateTo) paymentsMonthFilter = null;
+  selectedPaymentIds = new Set(); pendingBulkDelete = null;
   render();
 }
 
@@ -4090,6 +4176,7 @@ function resetPaymentsFilters(){
   paymentsDateFrom = '';
   paymentsDateTo = '';
   paymentsMonthFilter = null;
+  selectedPaymentIds = new Set(); pendingBulkDelete = null;
   render();
 }
 
@@ -6272,20 +6359,7 @@ function cardPaymentsAgg(list){
 
 function renderPaymentsTab(){
   const months = getAvailableMonths(payments, 'paidDate');
-  const filtered = payments.filter(p => {
-    if(paymentsMonthFilter && (p.paidDate || '').slice(0,7) !== paymentsMonthFilter) return false;
-    if(paymentsDateFrom && (p.paidDate || '') < paymentsDateFrom) return false;
-    if(paymentsDateTo && (p.paidDate || '') > paymentsDateTo) return false;
-    if(paymentsSearchQuery){
-      const q = paymentsSearchQuery.trim().toLowerCase();
-      const pc = bankCardById(p.cardId);
-      const matchService = (p.service || '').toLowerCase().includes(q);
-      const matchContact = (p.contactValue || '').toLowerCase().includes(q);
-      const matchCard = pc ? (pc.bank + ' ' + pc.last4).toLowerCase().includes(q) : false;
-      if(!matchService && !matchContact && !matchCard) return false;
-    }
-    return true;
-  });
+  const filtered = getFilteredPayments();
 
   const totalEgp = filtered.filter(p=>p.currency==='EGP').reduce((s,p)=>s+(p.amount||0),0);
   const totalProfit = filtered.reduce((s,p)=>s+(p.profit||0),0);
@@ -6389,11 +6463,29 @@ function renderPaymentsTab(){
   if(filtered.length === 0){
     html += `<div class="empty">مفيش دفعات في الفترة دي. دوس على زرار (+) تحت عشان تضيف دفعة.</div>`;
   } else {
+    const selCount = filtered.filter(p => selectedPaymentIds.has(p.id)).length;
+    const allSel = selCount === filtered.length && filtered.length > 0;
+    const scopeLabel = paymentsMonthFilter ? ('كل دفعات ' + monthLabel(paymentsMonthFilter)) : 'كل الدفعات المعروضة';
+    html += `<div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;">
+      <span style="font-size:12.5px;color:var(--muted);">${selCount ? 'محدد: ' + selCount : 'حدّد دفعات من المربعات، أو امسح الشهر كله'}</span>
+      ${selCount ? (pendingBulkDelete === 'selected'
+        ? `<button class="btn" style="flex:none;padding:6px 12px;font-size:12px;background:var(--red-dim);color:var(--red);border:1px solid var(--red);" onclick="bulkDeletePayments('selected')">تأكيد حذف ${selCount} دفعة</button>
+           <button class="btn btn-ghost" style="flex:none;padding:6px 12px;font-size:12px;" onclick="pendingBulkDelete=null;render()">إلغاء</button>`
+        : `<button class="btn btn-ghost" style="flex:none;padding:6px 12px;font-size:12px;color:var(--red);" onclick="bulkDeletePayments('selected')">🗑 حذف المحدد (${selCount})</button>
+           <button class="btn btn-ghost" style="flex:none;padding:6px 12px;font-size:12px;" onclick="clearPaymentsSelection()">إلغاء التحديد</button>`) : ''}
+      <span style="flex:1;"></span>
+      ${pendingBulkDelete === 'filtered'
+        ? `<button class="btn" style="flex:none;padding:6px 12px;font-size:12px;background:var(--red-dim);color:var(--red);border:1px solid var(--red);" onclick="bulkDeletePayments('filtered')">تأكيد: حذف ${filtered.length} دفعة نهائيًا</button>
+           <button class="btn btn-ghost" style="flex:none;padding:6px 12px;font-size:12px;" onclick="pendingBulkDelete=null;render()">إلغاء</button>`
+        : `<button class="btn btn-ghost" style="flex:none;padding:6px 12px;font-size:12px;color:var(--red);" onclick="bulkDeletePayments('filtered')">🗑 حذف ${scopeLabel} (${filtered.length})</button>`}
+    </div>`;
     html += `<table><thead><tr>
+      <th class="no-print" style="width:30px;"><input type="checkbox" style="width:auto;" ${allSel ? 'checked' : ''} onchange="togglePaymentsSelectAll(this.checked)" title="تحديد الكل"></th>
       <th>اسم الخدمة</th><th>تواصل</th><th>الكارت</th><th>قيمة المعاملة</th><th>العمولة</th><th>المبلغ المستلم</th><th>طريقة الاستلام</th><th>الربح</th><th>التاريخ</th><th></th>
     </tr></thead><tbody>`;
     sorted.forEach(p => {
-      html += `<tr>
+      html += `<tr${selectedPaymentIds.has(p.id) ? ' style="background:var(--red-dim);"' : ''}>
+        <td class="no-print"><input type="checkbox" style="width:auto;" ${selectedPaymentIds.has(p.id) ? 'checked' : ''} onchange="togglePaymentSelected('${p.id}', this.checked)"></td>
         <td>${fmtService(p.service || 'أخرى')}</td>
         <td>${contactCellHtml(p)}</td>
         <td>${(() => { const pc = bankCardById(p.cardId); return pc ? escapeHtml(pc.bank) + ' &bull;&bull;' + escapeHtml(pc.last4 || '') : '—'; })()}</td>
