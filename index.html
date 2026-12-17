@@ -335,6 +335,36 @@
   .sub-toggle:hover{border-color:var(--muted);color:var(--text);}
   .sub-toggle.on{background:var(--mint-dim);color:var(--mint);border-color:var(--mint);}
 
+  /* ====== الداشبورد الهادية: قايمة مراجعة ====== */
+  .rv-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;}
+  .rv-head input{width:180px;font-size:12.5px;padding:8px 11px;}
+  .rv-summary{color:var(--muted);font-size:12.5px;margin:0 0 4px;}
+  .rv-group{margin-top:26px;}
+  .rv-group h2{font-family:'Cairo',sans-serif;font-size:15px;font-weight:700;margin:0 0 6px;padding-bottom:8px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
+  .rv-n{color:var(--muted);font-size:12.5px;font-weight:600;}
+  .rv-empty{color:var(--muted);font-size:13px;margin:10px 0;}
+  .rv-row{
+    display:grid;grid-template-columns:22px minmax(90px,1.4fr) minmax(100px,1.2fr) 92px minmax(90px,.9fr) 70px;
+    align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--border);cursor:pointer;font-size:13.5px;
+    margin:0;color:var(--text);
+  }
+  .rv-row:hover{background:var(--surface);}
+  .rv-row input{width:17px;height:17px;margin:0;accent-color:var(--mint);}
+  .rv-name{font-weight:600;}
+  .rv-contact a{color:var(--muted);text-decoration:none;font-size:12.5px;}
+  .rv-contact a:hover{color:var(--text);}
+  .rv-date,.rv-amount{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px;}
+  .rv-status{font-size:12.5px;font-weight:600;text-align:left;}
+  .rv-row.done{opacity:.45;}
+  .rv-row.done .rv-name{text-decoration:line-through;}
+  .rv-foot{display:flex;gap:8px;margin-top:40px;}
+  @media (max-width:640px){
+    .rv-row{grid-template-columns:22px 1fr auto;row-gap:2px;}
+    .rv-contact,.rv-date{grid-column:2;}
+    .rv-amount{grid-column:3;grid-row:1;}
+    .rv-status{grid-column:3;grid-row:2;}
+  }
+
   .print-only{ display:none; }
 
   @media print{
@@ -4132,91 +4162,131 @@ function recurCardHtml(r, kind){
   </div>`;
 }
 
+/* مرجع المراجعة: بيتحفظ محليًا، ولو جدول dash_reviews موجود في Supabase بيتزامن معاه كمان.
+   جدول مستقل تمامًا: مش بيلمس المدفوعات ولا أي جدول تاني. */
+let dashReviewsLoaded = false;
+let dashReviewsRemote = true;
+function reviewedMap(){
+  try{ return JSON.parse(localStorage.getItem('dashReviewed') || '{}') || {}; }catch(e){ return {}; }
+}
+function saveReviewedMap(m){
+  try{ localStorage.setItem('dashReviewed', JSON.stringify(m)); }catch(e){}
+}
+function reviewKey(r){ return r.key + '#' + r.renewalDate; }
+
+async function pushReview(key, checked){
+  if(!isConfigured() || !dashReviewsRemote) return;
+  try{
+    const res = checked
+      ? await fetch(`${SUPABASE_URL}/rest/v1/dash_reviews`, {
+          method: 'POST',
+          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+          body: JSON.stringify([{ review_key: key }])
+        })
+      : await fetch(`${SUPABASE_URL}/rest/v1/dash_reviews?review_key=eq.${encodeURIComponent(key)}`, {
+          method: 'DELETE', headers: sbHeaders()
+        });
+    if(!res.ok) dashReviewsRemote = false;
+  }catch(e){ dashReviewsRemote = false; }
+}
+
+async function loadDashReviews(){
+  if(!isConfigured()) return;
+  try{
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/dash_reviews?select=review_key`, { headers: sbHeaders() });
+    if(!res.ok){ dashReviewsRemote = false; return; }
+    const rows = await res.json();
+    const local = reviewedMap();
+    const remoteKeys = new Set(rows.map(r => r.review_key));
+    const merged = {...local};
+    remoteKeys.forEach(k => { merged[k] = 1; });
+    const localOnly = Object.keys(local).filter(k => !remoteKeys.has(k));
+    if(localOnly.length){
+      await fetch(`${SUPABASE_URL}/rest/v1/dash_reviews`, {
+        method: 'POST',
+        headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+        body: JSON.stringify(localOnly.map(k => ({ review_key: k })))
+      });
+    }
+    const changed = Object.keys(merged).length !== Object.keys(local).length;
+    saveReviewedMap(merged);
+    if(changed && activeTab === 'subs') render();
+  }catch(e){ dashReviewsRemote = false; }
+}
+
+function toggleReviewed(key, checked, el){
+  const m = reviewedMap();
+  if(checked) m[key] = 1; else delete m[key];
+  saveReviewedMap(m);
+  pushReview(key, checked);
+  const row = el && el.closest('.rv-row');
+  if(row) row.classList.toggle('done', checked);
+  const cnt = document.getElementById('rvDoneCount');
+  if(cnt) cnt.textContent = document.querySelectorAll('.rv-row.done').length;
+}
+
 function renderSubsTab(){
   const cq = normalizeContact(subsContactSearch);
   const all = recurringItems();
   const items = cq ? all.filter(r => normalizeContact(r.contactValue).includes(cq)) : all;
+  if(!dashReviewsLoaded){ dashReviewsLoaded = true; loadDashReviews(); }
+  const reviewed = reviewedMap();
 
-  const upcoming = items.filter(s => s.diff >= 0 && s.diff <= 2).sort((a,b)=>a.diff-b.diff);
-  const recentLate = items.filter(s => s.diff < 0 && s.diff >= -2).sort((a,b)=>b.diff-a.diff);
   const dueToday = items.filter(s => s.diff === 0);
-  const sumEgp = list => list.reduce((a,x)=>a + paymentEgpValue(x.latest), 0);
-  const egpShort = n => Math.round(n).toLocaleString('en-US') + ' ج.م';
+  const upcoming = items.filter(s => s.diff > 0 && s.diff <= 2).sort((a,b)=>a.diff-b.diff);
+  const recentLate = items.filter(s => s.diff < 0 && s.diff >= -2).sort((a,b)=>b.diff-a.diff);
 
-  const kpiHtml = (cls, label, value, note) => `<div class="kpi ${cls}">
-      <p class="k-label">${label}</p><p class="k-value">${value}</p><p class="k-note">${note || ''}</p></div>`;
+  const statusOf = r => {
+    if(r.diff === 0) return ['النهاردة', 'var(--mint)'];
+    if(r.diff === 1) return ['بكرة', 'var(--amber)'];
+    if(r.diff === 2) return ['بعد يومين', 'var(--amber)'];
+    if(r.diff === -1) return ['من يوم', 'var(--red)'];
+    return ['من يومين', 'var(--red)'];
+  };
 
-  const windowDefs = [
-    {d:2,  label:'بعد يومين', cls:'up'},
-    {d:1,  label:'بكرة',      cls:'up'},
-    {d:0,  label:'يوم الدفع', cls:'now'},
-    {d:-1, label:'منذ يوم',   cls:'past'},
-    {d:-2, label:'منذ يومين', cls:'past'}
-  ];
-  const windowHtml = windowDefs.map(w => {
-    const l = items.filter(x => x.diff === w.d);
-    return `<div class="pw-cell ${w.cls} ${l.length ? 'has' : ''}">
-      <div class="pw-dot"></div>
-      <p class="pw-label">${w.label}</p>
-      <p class="pw-count">${l.length}</p>
-      <p class="pw-sum">${l.length ? egpShort(sumEgp(l)) : ''}</p>
-    </div>`;
-  }).join('');
+  const rowHtml = r => {
+    const k = reviewKey(r);
+    const done = !!reviewed[k];
+    const [st, col] = statusOf(r);
+    const c = contactLink(r);
+    const l = r.latest;
+    return `<label class="rv-row ${done ? 'done' : ''}">
+      <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleReviewed(this.dataset.k, this.checked, this)" data-k="${escapeHtml(k)}">
+      <span class="rv-name">${escapeHtml(r.service)}</span>
+      <span class="rv-contact">${c ? `<a href="${c.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${escapeHtml(r.contactValue)}</a>` : (r.contactValue ? escapeHtml(r.contactValue) : '')}</span>
+      <span class="rv-date">${r.renewalDate}</span>
+      <span class="rv-amount">${(l.amount || 0).money()} ${paymentCurrencyLabel(l.currency || 'EGP')}</span>
+      <span class="rv-status" style="color:${col};">${st}</span>
+    </label>`;
+  };
 
-  const groupHtml = (tone, title, hint, list, emptyText) => `<section class="dash-group g-${tone}">
-    <div class="dash-group-head">
-      <h2>${title} <span class="count-pill ${tone === 'mint' ? '' : tone}">${list.length}</span></h2>
-      <span class="g-hint">${hint}</span>
-    </div>
-    ${list.length
-      ? `<div class="cards">${list.map(r => recurCardHtml(r, r.diff === 0 ? 'today' : (r.diff > 0 ? 'soon' : 'overdue'))).join('')}</div>`
-      : `<div class="dash-empty">${emptyText}</div>`}
+  const groupHtml = (title, list, empty) => `<section class="rv-group">
+    <h2>${title} <span class="rv-n">${list.length}</span></h2>
+    ${list.length ? list.map(rowHtml).join('') : `<p class="rv-empty">${empty}</p>`}
   </section>`;
 
-  let html = `<div class="dash-toolbar">
-    <p class="sub">مدفوعات من يومين قبل المعاد لحد يومين بعده</p>
-    <div class="dash-tools">
-      <input id="subsContactSearchInput" value="${escapeHtml(subsContactSearch)}" placeholder="بحث برقم العميل أو الأكونت"
-        onkeydown="if(event.key==='Enter') switchSubsContactSearch(this.value)"
-        onblur="switchSubsContactSearch(this.value)">
-      <button class="btn btn-ghost" style="flex:none;padding:8px 14px;font-size:12.5px;" onclick="exportData()">تصدير نسخة احتياطية</button>
-      <button class="btn btn-ghost" style="flex:none;padding:8px 14px;font-size:12.5px;" onclick="document.getElementById('importFile').click()">استيراد نسخة</button>
-      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
-    </div>
+  let html = `<div class="rv-head">
+    <p class="sub" style="margin:0;">راجع كل مدفوعة وعلّم عليها. التشيك مرجع ليك بس ومش بيتسجل كدفعة ولا بيغيّر أي حاجة.</p>
+    <input id="subsContactSearchInput" value="${escapeHtml(subsContactSearch)}" placeholder="بحث برقم العميل"
+      onkeydown="if(event.key==='Enter') switchSubsContactSearch(this.value)"
+      onblur="switchSubsContactSearch(this.value)">
   </div>`;
 
   if(all.length === 0){
-    html += `<div class="dash-empty" style="margin-bottom:8px;">
-      لسه مفيش مدفوعات متسجلة. ضيف دفعة وهتظهر هنا قبل معادها بيومين.
-    </div>`;
+    html += `<p class="rv-empty">لسه مفيش مدفوعات متسجلة.</p>`;
   } else {
-    html += `<div class="dash-top">
-      <div class="kpis">
-        ${kpiHtml('t-mint', 'مستحق النهاردة', dueToday.length, dueToday.length ? egpShort(sumEgp(dueToday)) : 'مفيش دفعات النهاردة')}
-        ${kpiHtml('t-amber', 'فاضل عليها يومين أو أقل', upcoming.filter(x=>x.diff>0).length, upcoming.some(x=>x.diff>0) ? egpShort(sumEgp(upcoming.filter(x=>x.diff>0))) : 'مفيش')}
-        ${kpiHtml(recentLate.length ? 't-red' : 't-mint', 'عدّى عليها يومين', recentLate.length, recentLate.length ? egpShort(sumEgp(recentLate)) : 'مفيش')}
-        ${kpiHtml('t-mint', 'إجمالي الدفعات المتتبعة', items.length, 'خدمة وعميل')}
-      </div>
-      <div class="dash-wheel">
-        ${buildWheel(items)}
-        <p class="w-big">${dueToday.length > 0 ? dueToday.length + ' دفعة النهاردة' : 'مفيش دفعات النهاردة'}</p>
-        <p class="w-desc">النقط البرتقالي أيام فيها دفعات، والخضرا النهاردة.</p>
-      </div>
-    </div>
-
-    <div class="pay-window">
-      <h3>نافذة الدفع</h3>
-      <p class="pw-hint">من يومين قبل المعاد، لحد يوم الدفع، وبعدها لحد يومين تأخير</p>
-      <div class="pw-track">${windowHtml}</div>
-    </div>`;
-
-    html += groupHtml('mint', 'مدفوعات النهاردة', 'معادها النهاردة', dueToday, 'مفيش مدفوعات معادها النهاردة.');
-    html += groupHtml('amber', 'فاضل عليها يومين أو أقل', 'بكرة وبعد بكرة', upcoming.filter(x => x.diff > 0), 'مفيش مدفوعات جاية خلال اليومين الجايين.');
-    html += groupHtml('red', 'عدّى عليها يومين', 'اتأخرت عن معادها يوم أو يومين', recentLate, 'مفيش مدفوعات اتأخرت في آخر يومين.');
+    const shown = dueToday.length + upcoming.length + recentLate.length;
+    html += `<p class="rv-summary">${shown} مدفوعة &middot; اتراجع <span id="rvDoneCount">${[...dueToday, ...upcoming, ...recentLate].filter(r => reviewed[reviewKey(r)]).length}</span></p>`;
+    html += groupHtml('النهاردة', dueToday, 'مفيش.');
+    html += groupHtml('فاضل عليها يومين أو أقل', upcoming, 'مفيش.');
+    html += groupHtml('عدّى عليها يومين', recentLate, 'مفيش.');
   }
 
-  html += sameDayPaymentsHtml();
-
+  html += `<div class="rv-foot">
+    <button class="icon-btn-sm" onclick="exportData()">تصدير نسخة احتياطية</button>
+    <button class="icon-btn-sm" onclick="document.getElementById('importFile').click()">استيراد نسخة</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+  </div>`;
   return html;
 }
 
