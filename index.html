@@ -254,6 +254,87 @@
   .cat-bar-track{height:6px; border-radius:99px; background:var(--surface-2); overflow:hidden;}
   .cat-bar-fill{height:100%; border-radius:99px; transition:width 0.3s ease;}
 
+  /* ====== Dashboard (الاشتراكات) ====== */
+  .dash-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 18px;}
+  .dash-toolbar .sub{margin:0;}
+  .dash-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .dash-tools input[type=text],.dash-tools #subsContactSearchInput{width:190px;font-size:12.5px;padding:8px 11px;}
+  .dash-top{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:14px;margin-bottom:14px;}
+  @media (max-width:720px){ .dash-top{grid-template-columns:1fr;} }
+  .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+  .kpi{
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;
+    border-inline-start:3px solid var(--border);
+  }
+  .kpi .k-label{color:var(--muted);font-size:12.5px;margin:0 0 6px;font-weight:600;}
+  .kpi .k-value{font-family:'Cairo',sans-serif;font-weight:800;font-size:26px;line-height:1.15;margin:0;font-variant-numeric:tabular-nums;}
+  .kpi .k-note{color:var(--muted);font-size:12px;margin:6px 0 0;min-height:16px;}
+  .kpi.t-mint{border-inline-start-color:var(--mint);}
+  .kpi.t-amber{border-inline-start-color:var(--amber);}
+  .kpi.t-red{border-inline-start-color:var(--red);}
+  .kpi.t-amber .k-value{color:var(--amber);}
+  .kpi.t-red .k-value{color:var(--red);}
+  .dash-wheel{
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;
+  }
+  .dash-wheel svg{width:150px;height:150px;}
+  .dash-wheel .w-big{font-family:'Cairo',sans-serif;font-weight:800;font-size:14px;margin:0;}
+  .dash-wheel .w-desc{color:var(--muted);font-size:11.5px;margin:0;line-height:1.6;}
+
+  .pay-window{
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 14px 14px;margin-bottom:6px;
+  }
+  .pay-window h3{font-family:'Cairo',sans-serif;font-size:14px;font-weight:700;margin:0 0 2px 0;padding:0 6px;}
+  .pay-window .pw-hint{color:var(--muted);font-size:12px;margin:0 0 14px;padding:0 6px;}
+  .pw-track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;position:relative;}
+  .pw-track::before{
+    content:"";position:absolute;top:9px;right:10%;left:10%;height:2px;background:var(--border);
+  }
+  .pw-cell{position:relative;text-align:center;padding:0 4px;}
+  .pw-dot{
+    width:20px;height:20px;border-radius:50%;margin:0 auto 10px;position:relative;
+    background:var(--bg);border:2px solid var(--border);
+  }
+  .pw-cell.up .pw-dot{border-color:var(--amber);}
+  .pw-cell.now .pw-dot{border-color:var(--mint);background:var(--mint);box-shadow:0 0 0 4px var(--mint-dim);}
+  .pw-cell.past .pw-dot{border-color:var(--red);}
+  .pw-cell.has.up .pw-dot{background:var(--amber);}
+  .pw-cell.has.past .pw-dot{background:var(--red);}
+  .pw-label{font-size:11.5px;color:var(--muted);font-weight:600;margin:0 0 4px;}
+  .pw-count{font-family:'Cairo',sans-serif;font-weight:800;font-size:22px;margin:0;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--muted);}
+  .pw-cell.has.up .pw-count{color:var(--amber);}
+  .pw-cell.has.now .pw-count{color:var(--mint);}
+  .pw-cell.has.past .pw-count{color:var(--red);}
+  .pw-sum{font-size:11px;color:var(--muted);margin:3px 0 0;min-height:15px;font-variant-numeric:tabular-nums;}
+
+  .dash-group{margin-top:26px;}
+  .dash-group-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 12px;}
+  .dash-group-head h2{font-family:'Cairo',sans-serif;font-weight:800;font-size:17px;margin:0;display:flex;align-items:center;gap:8px;}
+  .dash-group-head .g-hint{color:var(--muted);font-size:12.5px;}
+  .dash-group.g-red h2{color:var(--red);}
+  .dash-group.g-amber h2{color:var(--amber);}
+  .dash-group.g-mint h2{color:var(--mint);}
+  .dash-group .count-pill.red{background:var(--red-dim);color:var(--red);}
+  .dash-group .count-pill.amber{background:var(--amber-dim);color:var(--amber);}
+  .dash-empty{
+    border:1px dashed var(--border);border-radius:12px;color:var(--muted);font-size:13px;padding:16px 18px;
+  }
+  .card{transition:border-color .15s;}
+  .card .store{font-size:15.5px;}
+  .card .badge{position:static;display:inline-block;margin-bottom:10px;font-size:11px;}
+  .card.soon{border-color:rgba(245,165,36,.55);}
+  .card.overdue{box-shadow:none;border-color:rgba(240,87,107,.6);}
+  .card.today{box-shadow:none;}
+  .card .meta{border-top:1px solid var(--border);padding-top:10px;margin-top:2px;}
+
+  .sub-toggle{
+    background:transparent;border:1px solid var(--border);color:var(--muted);
+    padding:4px 11px;border-radius:99px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;
+  }
+  .sub-toggle:hover{border-color:var(--muted);color:var(--text);}
+  .sub-toggle.on{background:var(--mint-dim);color:var(--mint);border-color:var(--mint);}
+
   .print-only{ display:none; }
 
   @media print{
@@ -3776,7 +3857,7 @@ function switchTab(tab){
 }
 
 const TAB_LABELS = {
-  subs: 'الاشتراكات', payments: 'مدفوعات', payreports: 'تقارير المدفوعات', profit: 'الربح', services: 'الخدمات',
+  subs: 'الداشبورد', payments: 'مدفوعات', payreports: 'تقارير المدفوعات', profit: 'الربح', services: 'الخدمات',
   clients: 'العملاء', invoices: 'الفواتير', mall: 'المول', mallcoding: 'تكويد المول', purchases: 'تقارير المشتريات', pricechanges: 'تعديل الأسعار', supplygaps: 'فروق التوريد', ledger: 'مصاريفي', cards: 'كروت وديون', bankcards: 'كروت الدفع'
 };
 
@@ -3793,7 +3874,7 @@ function navigateTo(tab){
 function topBarHtml(){
   return `<div class="top-bar">
     <button class="hamburger-btn" onclick="toggleSideMenu()">☰</button>
-    <span class="top-bar-title">${TAB_LABELS[activeTab] || 'الاشتراكات'}</span>
+    <span class="top-bar-title">${TAB_LABELS[activeTab] || 'الداشبورد'}</span>
   </div>
   <div class="drawer-overlay ${sideMenuOpen?'open':''}" onclick="toggleSideMenu()"></div>
   <div class="side-drawer ${sideMenuOpen?'open':''}">
@@ -3883,9 +3964,9 @@ function render(){
   } else {
     activeTab = 'subs';
     fab.style.display = 'flex';
-    fab.title = 'إضافة اشتراك';
-    fab.innerHTML = '+ إضافة اشتراك';
-    fab.onclick = () => openModal(null);
+    fab.title = 'إضافة دفعة';
+    fab.innerHTML = '+ إضافة دفعة';
+    fab.onclick = () => openPaymentModal(null);
     html += renderSubsTab();
   }
 
@@ -3941,185 +4022,200 @@ function sameDayPaymentsHtml(){
   return html;
 }
 
+/* ====== الداشبورد: بتقرا من المدفوعات (اللي متعلّم عليها "اشتراك") ====== */
+function isRecurringPayment(p){
+  return !!(p && p.subId && subs.some(x => x.id === p.subId));
+}
+
+function paymentEgpValue(p){
+  if(!p) return 0;
+  if((p.currency || 'EGP') === 'EGP') return p.amount || 0;
+  return p.costEgp || 0;
+}
+
+/* لكل (خدمة + عميل): معاد الدفعة الجاية = تاريخ آخر دفعة + شهر */
+function recurringItems(){
+  const groups = {};
+  payments.forEach(p => {
+    if(!p.paidDate) return;
+    const k = (p.service || '') + '|' + (clientKeyFor(p.contactMethod, p.contactValue) || '');
+    (groups[k] = groups[k] || []).push(p);
+  });
+  const out = [];
+  Object.keys(groups).forEach(k => {
+    const list = groups[k];
+    const latest = list.reduce((m, p) => String(p.paidDate) > String(m.paidDate) ? p : m);
+    const renewalDate = addMonthsClamped(String(latest.paidDate).slice(0,10), 1);
+    out.push({
+      key: k, latest, cycle: 1, renewalDate,
+      diff: computeDiff({ renewalDate }),
+      store: latest.service || 'أخرى', service: latest.service || 'أخرى',
+      contactMethod: latest.contactMethod, contactValue: latest.contactValue
+    });
+  });
+  return out;
+}
+
+async function toggleRecurring(id){
+  const idx = payments.findIndex(x => x.id === id);
+  if(idx < 0) return;
+  const p = payments[idx];
+  if(isRecurringPayment(p)){
+    payments[idx] = {...p, subId: ''};
+    await savePayments();
+    render();
+    showToast('اتصنّفت دفعة مرة واحدة');
+    return;
+  }
+  if(!p.paidDate){ showToast('الدفعة دي ملهاش تاريخ، عدّلها الأول', true); return; }
+  const subId = 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+  subs.push({
+    id: subId, notes: '', store: p.service, service: p.service,
+    renewalDate: addMonthsClamped(String(p.paidDate).slice(0,10), 1), cycleMonths: 1,
+    amount: p.costAmount || 0, currency: p.costCurrency || 'EGP',
+    contactMethod: p.contactMethod, contactValue: p.contactValue, lastPaid: p.paidDate
+  });
+  payments[idx] = {...p, subId};
+  await saveData();
+  await savePayments();
+  render();
+  showToast('اتصنّفت اشتراك (شهري). لو الدورة مختلفة عدّل الدفعة.');
+}
+
+/* بيفتح مودال دفعة جديدة متعبّي من آخر دفعة للاشتراك */
+function openRenewalPayment(key){
+  const it = recurringItems().find(x => x.key === key);
+  if(!it) return;
+  const l = it.latest;
+  openPaymentModal(null);
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v; };
+  set('p_service', l.service || '');
+  set('p_contactMethod', l.contactMethod || 'whatsapp');
+  updatePaymentContactLabel();
+  set('p_contactValue', l.contactValue || '');
+  set('p_costAmount', l.costAmount || '');
+  set('p_costCurrency', l.costCurrency || 'EGP');
+  set('p_amount', l.amount || '');
+  set('p_currency', l.currency || 'EGP');
+  set('p_receivedMethod', l.receivedMethod || 'instapay');
+  populatePaymentCardSelect(l.cardId || '');
+  updatePaymentCardInfo();
+  set('p_isSub', '1');
+  set('p_subCycle', String(it.cycle));
+  document.getElementById('p_subCycleWrap').style.display = 'block';
+}
+
+function recurCardHtml(r, kind){
+  const c = contactLink(r);
+  let badgeText;
+  if(r.diff === -1) badgeText = 'متأخر يوم';
+  else if(r.diff === -2) badgeText = 'متأخر يومين';
+  else if(r.diff < 0) badgeText = `متأخر ${Math.abs(r.diff)} يوم`;
+  else if(r.diff === 0) badgeText = 'يوم الدفع';
+  else if(r.diff === 1) badgeText = 'بكرة';
+  else if(r.diff === 2) badgeText = 'بعد يومين';
+  else badgeText = 'خلال ' + r.diff + ' يوم';
+  const l = r.latest;
+  const key = escapeHtml(r.key).replace(/'/g, '&#39;');
+  return `<div class="card ${kind}">
+    <span class="badge ${kind}">${badgeText}</span>
+    <p class="store">${escapeHtml(r.service)}</p>
+    <p class="client">${r.contactValue ? escapeHtml(r.contactValue) : 'بدون وسيلة تواصل'}</p>
+    <div class="meta">
+      <span>${r.renewalDate} &middot; ${cycleLabel(r.cycle)}</span>
+      <span class="amount">${(l.amount || 0).money()} ${paymentCurrencyLabel(l.currency || 'EGP')}</span>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      ${c ? `<a href="${c.url}" target="_blank" rel="noopener" class="btn btn-ghost" style="text-decoration:none;text-align:center;display:flex;align-items:center;justify-content:center;">راسله</a>` : ''}
+      <button class="pay-btn" style="margin-top:0;flex:1;" onclick="openRenewalPayment('${key}')">سجّل الدفعة</button>
+    </div>
+  </div>`;
+}
+
 function renderSubsTab(){
   const cq = normalizeContact(subsContactSearch);
-  const baseSubs = cq ? subs.filter(s => normalizeContact(s.contactValue).includes(cq)) : subs;
-  const activeSubs = baseSubs.filter(s => !s.cancelled);
-  const cancelledSubs = baseSubs.filter(s => s.cancelled);
+  const all = recurringItems();
+  const items = cq ? all.filter(r => normalizeContact(r.contactValue).includes(cq)) : all;
 
-  const withDiff = activeSubs.map(s => ({...s, diff: computeDiff(s)}));
-  const overdue = withDiff.filter(s => s.diff < 0).sort((a,b)=>a.diff-b.diff);
-  const dueToday = withDiff.filter(s => s.diff === 0);
-  const dueSoon = withDiff.filter(s => s.diff > 0 && s.diff <= 3).sort((a,b)=>a.diff-b.diff);
-  const sortedAll = [...withDiff].sort((a,b)=>a.diff-b.diff);
-  const totalMonthly = activeSubs.reduce((sum,s)=>sum+subUsdEquivalent(s),0);
+  const upcoming = items.filter(s => s.diff >= 0 && s.diff <= 2).sort((a,b)=>a.diff-b.diff);
+  const recentLate = items.filter(s => s.diff < 0 && s.diff >= -2).sort((a,b)=>b.diff-a.diff);
+  const dueToday = items.filter(s => s.diff === 0);
+  const sumEgp = list => list.reduce((a,x)=>a + paymentEgpValue(x.latest), 0);
+  const egpShort = n => Math.round(n).toLocaleString('en-US') + ' ج.م';
 
-  let html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
-    <p class="sub" style="margin:0;">${activeSubs.length} اشتراك نشط &middot; إجمالي شهري تقريبي $${totalMonthly.money()} ${egpEquivalentHtml(totalMonthly)}${cancelledSubs.length ? ' &middot; ' + cancelledSubs.length + ' ملغي' : ''}</p>
-    <input id="subsContactSearchInput" value="${escapeHtml(subsContactSearch)}" placeholder="🔍 رقم العميل / الأكونت"
-      style="width:170px;font-size:12.5px;padding:8px 10px;flex:none;"
-      onkeydown="if(event.key==='Enter') switchSubsContactSearch(this.value)"
-      onblur="switchSubsContactSearch(this.value)">
-  </div>
+  const kpiHtml = (cls, label, value, note) => `<div class="kpi ${cls}">
+      <p class="k-label">${label}</p><p class="k-value">${value}</p><p class="k-note">${note || ''}</p></div>`;
 
-    <div style="display:flex;gap:10px;margin:14px 0 20px;">
-      <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="exportData()">⬇ تصدير نسخة احتياطية</button>
-      <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="document.getElementById('importFile').click()">⬆ استيراد نسخة</button>
+  const windowDefs = [
+    {d:2,  label:'بعد يومين', cls:'up'},
+    {d:1,  label:'بكرة',      cls:'up'},
+    {d:0,  label:'يوم الدفع', cls:'now'},
+    {d:-1, label:'منذ يوم',   cls:'past'},
+    {d:-2, label:'منذ يومين', cls:'past'}
+  ];
+  const windowHtml = windowDefs.map(w => {
+    const l = items.filter(x => x.diff === w.d);
+    return `<div class="pw-cell ${w.cls} ${l.length ? 'has' : ''}">
+      <div class="pw-dot"></div>
+      <p class="pw-label">${w.label}</p>
+      <p class="pw-count">${l.length}</p>
+      <p class="pw-sum">${l.length ? egpShort(sumEgp(l)) : ''}</p>
+    </div>`;
+  }).join('');
+
+  const groupHtml = (tone, title, hint, list, emptyText) => `<section class="dash-group g-${tone}">
+    <div class="dash-group-head">
+      <h2>${title} <span class="count-pill ${tone === 'mint' ? '' : tone}">${list.length}</span></h2>
+      <span class="g-hint">${hint}</span>
+    </div>
+    ${list.length
+      ? `<div class="cards">${list.map(r => recurCardHtml(r, r.diff === 0 ? 'today' : (r.diff > 0 ? 'soon' : 'overdue'))).join('')}</div>`
+      : `<div class="dash-empty">${emptyText}</div>`}
+  </section>`;
+
+  let html = `<div class="dash-toolbar">
+    <p class="sub">مدفوعات من يومين قبل المعاد لحد يومين بعده</p>
+    <div class="dash-tools">
+      <input id="subsContactSearchInput" value="${escapeHtml(subsContactSearch)}" placeholder="بحث برقم العميل أو الأكونت"
+        onkeydown="if(event.key==='Enter') switchSubsContactSearch(this.value)"
+        onblur="switchSubsContactSearch(this.value)">
+      <button class="btn btn-ghost" style="flex:none;padding:8px 14px;font-size:12.5px;" onclick="exportData()">تصدير نسخة احتياطية</button>
+      <button class="btn btn-ghost" style="flex:none;padding:8px 14px;font-size:12.5px;" onclick="document.getElementById('importFile').click()">استيراد نسخة</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
     </div>
+  </div>`;
 
-    <div class="wheel-card">
-      ${buildWheel(activeSubs)}
-      <div class="wheel-info">
-        <p class="big">${dueToday.length > 0 ? dueToday.length + ' تجديد النهاردة' : 'مفيش تجديدات النهاردة'}</p>
-        <p class="desc">النقط الفاتحة (البرتقالي) بتمثل أيام فيها تجديدات، وكل ما كانت أكبر يبقى فيها اشتراكات أكتر. النقطة الخضرا هي يوم النهاردة.</p>
-      </div>
+  if(all.length === 0){
+    html += `<div class="dash-empty" style="margin-bottom:8px;">
+      لسه مفيش مدفوعات متسجلة. ضيف دفعة وهتظهر هنا قبل معادها بيومين.
     </div>`;
+  } else {
+    html += `<div class="dash-top">
+      <div class="kpis">
+        ${kpiHtml('t-mint', 'مستحق النهاردة', dueToday.length, dueToday.length ? egpShort(sumEgp(dueToday)) : 'مفيش دفعات النهاردة')}
+        ${kpiHtml('t-amber', 'فاضل عليها يومين أو أقل', upcoming.filter(x=>x.diff>0).length, upcoming.some(x=>x.diff>0) ? egpShort(sumEgp(upcoming.filter(x=>x.diff>0))) : 'مفيش')}
+        ${kpiHtml(recentLate.length ? 't-red' : 't-mint', 'عدّى عليها يومين', recentLate.length, recentLate.length ? egpShort(sumEgp(recentLate)) : 'مفيش')}
+        ${kpiHtml('t-mint', 'إجمالي الدفعات المتتبعة', items.length, 'خدمة وعميل')}
+      </div>
+      <div class="dash-wheel">
+        ${buildWheel(items)}
+        <p class="w-big">${dueToday.length > 0 ? dueToday.length + ' دفعة النهاردة' : 'مفيش دفعات النهاردة'}</p>
+        <p class="w-desc">النقط البرتقالي أيام فيها دفعات، والخضرا النهاردة.</p>
+      </div>
+    </div>
+
+    <div class="pay-window">
+      <h3>نافذة الدفع</h3>
+      <p class="pw-hint">من يومين قبل المعاد، لحد يوم الدفع، وبعدها لحد يومين تأخير</p>
+      <div class="pw-track">${windowHtml}</div>
+    </div>`;
+
+    html += groupHtml('mint', 'مدفوعات النهاردة', 'معادها النهاردة', dueToday, 'مفيش مدفوعات معادها النهاردة.');
+    html += groupHtml('amber', 'فاضل عليها يومين أو أقل', 'بكرة وبعد بكرة', upcoming.filter(x => x.diff > 0), 'مفيش مدفوعات جاية خلال اليومين الجايين.');
+    html += groupHtml('red', 'عدّى عليها يومين', 'اتأخرت عن معادها يوم أو يومين', recentLate, 'مفيش مدفوعات اتأخرت في آخر يومين.');
+  }
 
   html += sameDayPaymentsHtml();
-
-  if(overdue.length > 0){
-    html += `<div class="section-title" style="color:var(--red);">⚠ متأخرة عن الدفع <span class="count-pill" style="background:var(--red-dim);color:var(--red);">${overdue.length}</span></div>
-      <div class="cards">`;
-    overdue.forEach(s => { html += cardHtml(s, 'overdue'); });
-    html += `</div>`;
-  }
-
-  html += `<div class="section-title">تجديدات النهاردة <span class="count-pill">${dueToday.length}</span></div>
-    <div class="cards">`;
-  if(dueToday.length === 0){
-    html += `<div class="empty">لا يوجد تجديدات مستحقة النهاردة.</div>`;
-  } else {
-    dueToday.forEach(s => { html += cardHtml(s, 'today'); });
-  }
-  html += `</div>`;
-
-  html += `<div class="section-title">تجديدات قريبة (خلال ٣ أيام) <span class="count-pill">${dueSoon.length}</span></div>
-    <div class="cards">`;
-  if(dueSoon.length === 0){
-    html += `<div class="empty">لا يوجد تجديدات قريبة.</div>`;
-  } else {
-    dueSoon.forEach(s => { html += cardHtml(s, 'soon'); });
-  }
-  html += `</div>`;
-
-  html += `<div class="section-title">كل الاشتراكات النشطة <span class="count-pill">${activeSubs.length}</span></div>`;
-  if(activeSubs.length === 0){
-    html += `<div class="empty">لسه معملتش اشتراكات. دوس على زرار (+) تحت عشان تضيف أول اشتراك.</div>`;
-  } else {
-    html += `<table><thead><tr>
-      <th>اسم الخدمة</th><th>النوع</th><th>تواصل</th><th>تاريخ التجديد</th><th>الدورة</th><th>المبلغ</th><th>الحالة</th><th>آخر دفعة</th><th></th>
-    </tr></thead><tbody>`;
-    sortedAll.forEach(s => {
-      let statusText, statusColor;
-      if(s.diff < 0){ statusText = `متأخر ${Math.abs(s.diff)} يوم`; statusColor = 'var(--red)'; }
-      else if(s.diff === 0){ statusText = 'النهاردة'; statusColor = 'var(--mint)'; }
-      else { statusText = s.diff + ' يوم'; statusColor = 'var(--text)'; }
-      html += `<tr>
-        <td>${escapeHtml(s.store)}</td>
-        <td>${fmtService(s.service)}</td>
-        <td>${contactCellHtml(s)}</td>
-        <td>${s.renewalDate}</td>
-        <td>${cycleLabel(s.cycleMonths || 1)}</td>
-        <td>${subAmountHtml(s)}</td>
-        <td style="color:${statusColor};font-weight:600;">${statusText}</td>
-        <td>${s.lastPaid ? s.lastPaid : '—'}</td>
-        <td>
-          <div class="row-actions">
-            ${pendingDeleteId === s.id ? `
-              <button class="icon-btn" style="background:var(--red-dim);color:var(--red);border-color:var(--red);font-size:11px;width:auto;padding:0 8px;" onclick="deleteSub('${s.id}')" title="اضغط للتأكيد">تأكيد الحذف</button>
-              <button class="icon-btn" onclick="cancelDelete()" title="إلغاء">↩</button>
-            ` : `
-              <button class="icon-btn" onclick="openModal(subs.find(x=>x.id==='${s.id}'))" title="تعديل">✎</button>
-              <button class="icon-btn" onclick="openCredModal(subs.find(x=>x.id==='${s.id}'))" title="بيانات الدخول">🔑</button>
-              <button class="icon-btn" onclick="cancelSub('${s.id}')" title="إلغاء الاشتراك نهائي">🚫</button>
-              <button class="icon-btn" onclick="deleteSub('${s.id}')" title="حذف">✕</button>
-            `}
-          </div>
-        </td>
-      </tr>`;
-    });
-    html += `</tbody></table>`;
-  }
-
-  if(cancelledSubs.length > 0){
-    html += `<div class="section-title" style="color:var(--muted);">اشتراكات ملغاة <span class="count-pill" style="background:var(--surface-2);color:var(--muted);">${cancelledSubs.length}</span></div>
-      <table><thead><tr>
-      <th>اسم الخدمة</th><th>النوع</th><th>تواصل</th><th>المبلغ</th><th></th>
-    </tr></thead><tbody>`;
-    cancelledSubs.forEach(s => {
-      html += `<tr style="opacity:0.55;">
-        <td>${escapeHtml(s.store)}</td>
-        <td>${fmtService(s.service)}</td>
-        <td>${contactCellHtml(s)}</td>
-        <td>${(s.currency==='EGP') ? (s.amount||0).money()+' ج.م' : '$'+(s.amount||0).money()}</td>
-        <td>
-          <div class="row-actions">
-            <button class="icon-btn" onclick="cancelSub('${s.id}')" title="إعادة التفعيل">↺</button>
-            <button class="icon-btn" onclick="deleteSub('${s.id}')" title="حذف نهائي">✕</button>
-          </div>
-        </td>
-      </tr>`;
-    });
-    html += `</tbody></table>`;
-  }
-
-  // ====== تقرير شهري للاشتراكات (حسب شهر التجديد) ======
-  const reportMonths = [...new Set(activeSubs.map(s => (s.renewalDate||'').slice(0,7)).filter(Boolean))].sort();
-  const reportMonth = subsReportMonth && reportMonths.includes(subsReportMonth) ? subsReportMonth : (reportMonths[0] || null);
-  html += `<div class="section-title" style="margin-top:36px;">📄 تقرير شهري للاشتراكات</div>`;
-  if(reportMonths.length === 0){
-    html += `<div class="empty">مفيش اشتراكات نشطة عشان نعمل منها تقرير.</div>`;
-  } else {
-    html += `<div class="month-pills no-print">
-      ${reportMonths.map(m => `<button class="month-pill ${reportMonth===m?'active':''}" onclick="switchSubsReportMonth('${m}')">${monthLabel(m)}</button>`).join('')}
-    </div>`;
-    const reportSubs = activeSubs.filter(s => (s.renewalDate||'').slice(0,7) === reportMonth).sort((a,b)=> (a.renewalDate||'').localeCompare(b.renewalDate||''));
-    const reportTotalUsd = reportSubs.reduce((s,x)=>s+subUsdEquivalent(x),0);
-
-    html += `<div style="display:flex;gap:10px;margin-bottom:16px;" class="no-print">
-      <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="printReport()">🖨 طباعة تقرير ${monthLabel(reportMonth)}</button>
-    </div>`;
-
-    html += `<div class="print-area">
-      <h2 style="font-family:'Cairo',sans-serif;font-size:18px;margin:0 0 14px;display:none;" class="print-only">تقرير الاشتراكات — ${monthLabel(reportMonth)}</h2>
-      <div class="cards" style="margin-bottom:16px;">
-        <div class="card" style="cursor:default;">
-          <p class="client" style="margin-bottom:6px;">عدد الاشتراكات المتجددة في ${monthLabel(reportMonth)}</p>
-          <p class="store" style="font-size:22px;">${reportSubs.length}</p>
-        </div>
-        <div class="card" style="cursor:default;border-color:var(--mint);">
-          <p class="client" style="margin-bottom:6px;">إجمالي الشهر (بالدولار تقريبًا)</p>
-          <p class="store" style="font-size:22px;color:var(--mint);">$${reportTotalUsd.money()} ${egpEquivalentHtml(reportTotalUsd)}</p>
-        </div>
-      </div>`;
-
-    if(reportSubs.length === 0){
-      html += `<div class="empty">مفيش اشتراكات بتتجدد في الشهر ده.</div>`;
-    } else {
-      html += `<table><thead><tr>
-        <th>اسم الخدمة</th><th>النوع</th><th>تاريخ التجديد</th><th>المبلغ</th><th>آخر دفعة</th>
-      </tr></thead><tbody>`;
-      reportSubs.forEach(s => {
-        html += `<tr>
-          <td>${escapeHtml(s.store)}</td>
-          <td>${fmtService(s.service)}</td>
-          <td>${s.renewalDate}</td>
-          <td>${subAmountHtml(s)}</td>
-          <td>${s.lastPaid || '—'}</td>
-        </tr>`;
-      });
-      html += `</tbody></table>`;
-
-      html += `<div style="margin-top:44px;display:flex;justify-content:flex-start;">
-        <div style="min-width:260px;">
-          <p style="font-size:13.5px;color:var(--muted);margin:0 0 34px;">توقيع الحسابات بالاستلام:</p>
-          <div style="border-top:1px solid var(--ink);width:220px;"></div>
-        </div>
-      </div>`;
-    }
-    html += `</div>`;
-  }
 
   return html;
 }
@@ -7488,8 +7584,12 @@ function cardHtml(s, kind){
   const c = contactLink(s);
   const paidToday = isPaidToday(s);
   let badgeText;
-  if(s.diff < 0) badgeText = `متأخر ${Math.abs(s.diff)} يوم`;
-  else if(kind === 'today') badgeText = 'النهاردة';
+  if(s.diff === -1) badgeText = 'متأخر يوم';
+  else if(s.diff === -2) badgeText = 'متأخر يومين';
+  else if(s.diff < 0) badgeText = `متأخر ${Math.abs(s.diff)} يوم`;
+  else if(s.diff === 0) badgeText = 'يوم الدفع';
+  else if(s.diff === 1) badgeText = 'بكرة';
+  else if(s.diff === 2) badgeText = 'بعد يومين';
   else badgeText = 'خلال ' + s.diff + ' يوم';
 
   let noteSection = '';
@@ -7503,7 +7603,7 @@ function cardHtml(s, kind){
     </div>`;
   } else if(s.notes){
     noteSection = `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-top:10px;font-size:12.5px;color:var(--amber);line-height:1.6;cursor:pointer;" onclick="openNoteEditor('${s.id}')" title="دوس تعدّل">📝 ${escapeHtml(s.notes)}</div>`;
-  } else if(kind === 'overdue' || kind === 'today'){
+  } else if(kind === 'overdue' || kind === 'today' || kind === 'soon'){
     noteSection = `<button class="btn btn-ghost" style="width:100%;margin-top:10px;padding:6px;font-size:12px;" onclick="openNoteEditor('${s.id}')">+ إضافة ملاحظة</button>`;
   }
 
