@@ -344,7 +344,7 @@
   .rv-n{color:var(--muted);font-size:12.5px;font-weight:600;}
   .rv-empty{color:var(--muted);font-size:13px;margin:10px 0;}
   .rv-row{
-    display:grid;grid-template-columns:22px minmax(90px,1.4fr) minmax(100px,1.2fr) 92px minmax(90px,.9fr) 70px;
+    display:grid;grid-template-columns:22px minmax(90px,1.3fr) minmax(100px,1.1fr) minmax(90px,.9fr) 92px minmax(90px,.9fr) 70px;
     align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--border);cursor:pointer;font-size:13.5px;
     margin:0;color:var(--text);
   }
@@ -353,14 +353,14 @@
   .rv-name{font-weight:600;}
   .rv-contact a{color:var(--muted);text-decoration:none;font-size:12.5px;}
   .rv-contact a:hover{color:var(--text);}
-  .rv-date,.rv-amount{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px;}
+  .rv-card,.rv-date,.rv-amount{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px;}
   .rv-status{font-size:12.5px;font-weight:600;text-align:left;}
   .rv-row.done{opacity:.45;}
   .rv-row.done .rv-name{text-decoration:line-through;}
   .rv-foot{display:flex;gap:8px;margin-top:40px;}
   @media (max-width:640px){
     .rv-row{grid-template-columns:22px 1fr auto;row-gap:2px;}
-    .rv-contact,.rv-date{grid-column:2;}
+    .rv-contact,.rv-card,.rv-date{grid-column:2;}
     .rv-amount{grid-column:3;grid-row:1;}
     .rv-status{grid-column:3;grid-row:2;}
   }
@@ -4254,6 +4254,7 @@ function renderSubsTab(){
       <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleReviewed(this.dataset.k, this.checked, this)" data-k="${escapeHtml(k)}">
       <span class="rv-name">${escapeHtml(r.service)}</span>
       <span class="rv-contact">${c ? `<a href="${c.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${escapeHtml(r.contactValue)}</a>` : (r.contactValue ? escapeHtml(r.contactValue) : '')}</span>
+      <span class="rv-card">${(() => { const pc = bankCardById(l.cardId); return pc ? escapeHtml(pc.bank) + ' &bull;&bull;' + escapeHtml(pc.last4 || '') : '—'; })()}</span>
       <span class="rv-date">${r.renewalDate}</span>
       <span class="rv-amount">${(l.amount || 0).money()} ${paymentCurrencyLabel(l.currency || 'EGP')}</span>
       <span class="rv-status" style="color:${col};">${st}</span>
