@@ -406,6 +406,25 @@
   .gy-l{color:var(--muted);font-size:12px;}
   .gy-v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
   .gy-s{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;}
+  /* ترتيب الموردين */
+  .sr-list{margin-bottom:20px;}
+  .sr-row{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--border);}
+  .sr-rank{width:28px;text-align:center;font-weight:800;font-family:'Cairo',sans-serif;font-variant-numeric:tabular-nums;}
+  .sr-body{flex:1;min-width:0;}
+  .sr-line{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin-bottom:6px;}
+  .sr-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
+  .sr-val{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .sr-track{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;}
+  .sr-fill{height:100%;border-radius:99px;}
+
+  .gy-pay{margin-top:18px;padding-top:16px;border-top:1px dashed var(--border);}
+  .gy-pay-form{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+  .gy-pay-form input{width:auto;flex:1;min-width:130px;max-width:190px;font-size:13px;padding:9px 12px;}
+  .gy-pay-list{margin-top:10px;max-width:460px;}
+  .gy-pay-row{display:flex;align-items:center;gap:14px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;font-variant-numeric:tabular-nums;}
+  .gy-pay-row span:first-child{color:var(--muted);flex:0 0 100px;}
+  .gy-pay-amt{flex:1;font-weight:700;}
+
   .print-only{ display:none; }
 
   @media print{
@@ -1081,6 +1100,34 @@ function sbHeaders(extra){
   };
 }
 
+/* تحميل كل الصفوف على دفعات (Supabase بيرجّع 1000 صف بس في الطلب الواحد) ومرتبة بالـ id عشان ما يضيعش حاجة */
+async function sbSelectAll(table){
+  const PAGE = 1000;
+  let all = [], offset = 0, useOrder = true;
+  for(let guard = 0; guard < 500; guard++){
+    const url = `${SUPABASE_URL}/rest/v1/${table}?select=*${useOrder ? '&order=id.asc' : ''}&limit=${PAGE}&offset=${offset}`;
+    let res = await fetch(url, { headers: sbHeaders() });
+    if(res.status === 400 && useOrder){ useOrder = false; continue; }   // جدول من غير عمود id
+    if(!res.ok) return { ok: false, status: res.status, json: async () => [] };
+    const rows = await res.json();
+    if(!rows.length) break;
+    all = all.concat(rows);
+    offset += rows.length;
+  }
+  return { ok: true, status: 200, json: async () => all };
+}
+
+/* طلب كتابة/حذف بيرمي خطأ لو فشل، عشان الفشل ما يعدّيش بصمت */
+async function sbCheckedFetch(url, opts){
+  const res = await fetch(url, opts);
+  if(!res.ok){
+    let t = '';
+    try{ t = (await res.text()).slice(0, 200); }catch(e){}
+    throw new Error('HTTP ' + res.status + ' ' + t);
+  }
+  return res;
+}
+
 function isConfigured(){
   return !SUPABASE_URL.includes('xxxxxxxxxxxx') && SUPABASE_ANON_KEY.length > 0;
 }
@@ -1463,9 +1510,7 @@ async function loadData(){
     return;
   }
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/subscriptions?select=*`, {
-      headers: sbHeaders()
-    });
+    const res = await sbSelectAll('subscriptions');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     subs = rows.map(fromRemoteShape);
@@ -1475,7 +1520,6 @@ async function loadData(){
   }catch(e){
     console.error('load error', e);
     showToast('حصل خطأ في تحميل بيانات الاشتراكات', true);
-    subs = [];
   }
   await loadPayments();
   await loadTransactions();
@@ -1500,23 +1544,20 @@ async function loadData(){
 async function loadPayments(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/payments?select=*`, {
-      headers: sbHeaders()
-    });
+    const res = await sbSelectAll('payments');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     payments = rows.map(fromRemotePaymentShape);
   }catch(e){
     console.error('load payments error', e);
     showToast('حصل خطأ في تحميل بيانات المدفوعات (اتأكدت من إنشاء جدول payments؟)', true);
-    payments = [];
   }
 }
 
 async function savePayments(){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/payments`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/payments`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(payments.map(toRemotePaymentShape))
@@ -1530,7 +1571,7 @@ async function savePayments(){
 async function deleteRemotePaymentRow(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/payments?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/payments?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: sbHeaders()
     });
@@ -1543,21 +1584,20 @@ async function deleteRemotePaymentRow(id){
 async function loadTransactions(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/transactions?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('transactions');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     transactions = rows.map(fromRemoteTxShape);
   }catch(e){
     console.error('load transactions error', e);
     showToast('حصل خطأ في تحميل المعاملات (اتأكدت من إنشاء جدول transactions؟)', true);
-    transactions = [];
   }
 }
 
 async function saveTransactions(){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/transactions`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/transactions`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(transactions.map(toRemoteTxShape))
@@ -1571,7 +1611,7 @@ async function saveTransactions(){
 async function deleteRemoteTxRow(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/transactions?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/transactions?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: sbHeaders()
     });
@@ -1597,7 +1637,7 @@ async function loadWallets(){
 async function saveWallets(){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/wallets`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/wallets`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify([toRemoteWalletShape(wallets)])
@@ -1611,21 +1651,20 @@ async function saveWallets(){
 async function loadDebtors(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/debtors?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('debtors');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     debtors = rows.map(fromRemoteDebtorShape);
   }catch(e){
     console.error('load debtors error', e);
     showToast('حصل خطأ في تحميل قائمة "فلوس ليا بره" (اتأكدت من إنشاء جدول debtors؟)', true);
-    debtors = [];
   }
 }
 
 async function saveDebtors(){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/debtors`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/debtors`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(debtors.map(toRemoteDebtorShape))
@@ -1639,7 +1678,7 @@ async function saveDebtors(){
 async function deleteRemoteDebtorRow(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/debtors?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/debtors?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: sbHeaders()
     });
@@ -1652,20 +1691,19 @@ async function deleteRemoteDebtorRow(id){
 async function loadCreditCards(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/credit_cards?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('credit_cards');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     creditCards = rows.map(fromRemoteCardShape);
   }catch(e){
     console.error('load credit cards error', e);
     showToast('حصل خطأ في تحميل الكروت (اتأكدت من إنشاء جدول credit_cards؟)', true);
-    creditCards = [];
   }
 }
 async function saveCreditCard(c){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/credit_cards`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/credit_cards`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify([toRemoteCardShape(c)])
@@ -1678,7 +1716,7 @@ async function saveCreditCard(c){
 async function patchCardPayments(id, payments){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/credit_cards?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/credit_cards?id=eq.${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: sbHeaders({ 'Prefer': 'return=minimal' }),
       body: JSON.stringify({ payments })
@@ -1691,7 +1729,7 @@ async function patchCardPayments(id, payments){
 async function deleteRemoteCard(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/credit_cards?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: sbHeaders() });
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/credit_cards?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: sbHeaders() });
   }catch(e){
     console.error('delete card error', e);
     showToast('حصل خطأ في الحذف', true);
@@ -1701,20 +1739,19 @@ async function deleteRemoteCard(id){
 async function loadMyDebts(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/my_debts?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('my_debts');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     myDebts = rows.map(fromRemoteDebtShape);
   }catch(e){
     console.error('load debts error', e);
     showToast('حصل خطأ في تحميل الديون (اتأكدت من إنشاء جدول my_debts؟)', true);
-    myDebts = [];
   }
 }
 async function saveMyDebt(d){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/my_debts`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/my_debts`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify([toRemoteDebtShape(d)])
@@ -1727,7 +1764,7 @@ async function saveMyDebt(d){
 async function patchDebtPayments(id, payments){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/my_debts?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/my_debts?id=eq.${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: sbHeaders({ 'Prefer': 'return=minimal' }),
       body: JSON.stringify({ payments })
@@ -1740,7 +1777,7 @@ async function patchDebtPayments(id, payments){
 async function deleteRemoteDebt(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/my_debts?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: sbHeaders() });
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/my_debts?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: sbHeaders() });
   }catch(e){
     console.error('delete debt error', e);
     showToast('حصل خطأ في الحذف', true);
@@ -1750,21 +1787,20 @@ async function deleteRemoteDebt(id){
 async function loadInvoices(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/invoices?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('invoices');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     invoices = rows.map(fromRemoteInvoiceShape);
   }catch(e){
     console.error('load invoices error', e);
     showToast('حصل خطأ في تحميل الفواتير (اتأكدت من إنشاء جدول invoices؟)', true);
-    invoices = [];
   }
 }
 
 async function saveInvoices(){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/invoices`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/invoices`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(invoices.map(toRemoteInvoiceShape))
@@ -1778,7 +1814,7 @@ async function saveInvoices(){
 async function deleteRemoteInvoiceRow(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/invoices?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/invoices?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: sbHeaders()
     });
@@ -1797,7 +1833,6 @@ async function loadMallCodingItems(){
   }catch(e){
     console.error('load mall coding error', e);
     showToast('حصل خطأ في تحميل أصناف التكويد (اتأكدت من تشغيل ملف الـ SQL الجديد؟)', true);
-    mallCodingItems = [];
   }
 }
 const fmtDMY = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : ''; };
@@ -1915,21 +1950,20 @@ function renderMallCodingTab(){
 async function loadMallInvoices(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/mall_invoices?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('mall_invoices');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     mallInvoices = rows.map(fromRemoteMallShape);
   }catch(e){
     console.error('load mall invoices error', e);
     showToast('حصل خطأ في تحميل فواتير المول (اتأكدت من إنشاء جدول mall_invoices؟)', true);
-    mallInvoices = [];
   }
 }
 
 async function saveMallInvoices(){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/mall_invoices`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/mall_invoices`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(mallInvoices.map(toRemoteMallShape))
@@ -1943,7 +1977,7 @@ async function saveMallInvoices(){
 async function deleteRemoteMallRow(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/mall_invoices?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/mall_invoices?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: sbHeaders()
     });
@@ -1956,7 +1990,7 @@ async function deleteRemoteMallRow(id){
 async function loadPaymentsImportState(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/payments_import_sheets?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('payments_import_sheets');
     if(!res.ok) throw new Error('fetch failed: ' + res.status);
     const rows = await res.json();
     paymentsImportSheetCounts = {};
@@ -1970,7 +2004,7 @@ async function savePaymentsImportSheetCount(sheetName, count){
   paymentsImportSheetCounts[sheetName] = count;
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/payments_import_sheets`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/payments_import_sheets`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify([{ sheet_name: sheetName, last_count: count }])
@@ -2012,7 +2046,7 @@ async function saveVaultCheck(password){
   const encoded = await encryptVaultData({ check: 'vault_ok' }, password);
   vaultCheckData = encoded;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/vault_meta`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/vault_meta`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify([{ id: 'main', check_data: encoded }])
@@ -2025,7 +2059,7 @@ async function saveVaultCheck(password){
 async function saveData(){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/subscriptions`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/subscriptions`, {
       method: 'POST',
       headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(subs.map(toRemoteShape))
@@ -2039,7 +2073,7 @@ async function saveData(){
 async function deleteRemoteRow(id){
   if(!isConfigured()) return;
   try{
-    await fetch(`${SUPABASE_URL}/rest/v1/subscriptions?id=eq.${encodeURIComponent(id)}`, {
+    await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/subscriptions?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: sbHeaders()
     });
@@ -4220,11 +4254,11 @@ function saveGameyaList(a){
 }
 function gameyaToRemote(g){
   return { id: g.id, name: g.name, start_date: g.startDate, months: g.months, amount: g.amount,
-           interval_days: g.intervalDays || 20, my_turn: g.myTurn || null };
+           interval_days: g.intervalDays || 20, my_turn: g.myTurn || null, payments: g.payments || [] };
 }
 function gameyaFromRemote(r){
   return { id: r.id, name: r.name, startDate: String(r.start_date).slice(0,10), months: Number(r.months), amount: Number(r.amount),
-           intervalDays: Number(r.interval_days) || 20, myTurn: r.my_turn ? Number(r.my_turn) : null };
+           intervalDays: Number(r.interval_days) || 20, myTurn: r.my_turn ? Number(r.my_turn) : null, payments: Array.isArray(r.payments) ? r.payments : [] };
 }
 async function pushGameya(g){
   if(!isConfigured() || !gameyaRemote) return;
@@ -4247,14 +4281,14 @@ async function deleteGameyaRemote(id){
 async function loadGameyaRemote(){
   if(!isConfigured()) return;
   try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/gameyat?select=*`, { headers: sbHeaders() });
+    const res = await sbSelectAll('gameyat');
     if(!res.ok){ gameyaRemote = false; return; }
     const remote = (await res.json()).map(gameyaFromRemote);
     const local = gameyaList();
     const remoteIds = new Set(remote.map(g => g.id));
     const localOnly = local.filter(g => !remoteIds.has(g.id));
     if(localOnly.length){
-      await fetch(`${SUPABASE_URL}/rest/v1/gameyat`, {
+      await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/gameyat`, {
         method: 'POST',
         headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
         body: JSON.stringify(localOnly.map(gameyaToRemote))
@@ -4317,6 +4351,33 @@ function removeGameya(id){
   deleteGameyaRemote(id);
 }
 
+async function addGameyaPayment(id){
+  const date = document.getElementById('gp_date_' + id).value;
+  const amount = parseFloat(document.getElementById('gp_amt_' + id).value);
+  if(!date){ showToast('اختار تاريخ الدفعة', true); return; }
+  if(isNaN(amount) || amount <= 0){ showToast('اكتب مبلغ الدفعة', true); return; }
+  const list = gameyaList();
+  const i = list.findIndex(x => x.id === id);
+  if(i < 0) return;
+  const g = {...list[i], payments: [...(list[i].payments || []), { id: 'gp_' + Date.now() + '_' + Math.random().toString(36).slice(2,5), date, amount }]};
+  list[i] = g;
+  saveGameyaList(list);
+  render();
+  showToast('اتسجلت الدفعة');
+  pushGameya(g);
+}
+function removeGameyaPayment(gid, pid){
+  if(!confirm('تمسح الدفعة دي؟')) return;
+  const list = gameyaList();
+  const i = list.findIndex(x => x.id === gid);
+  if(i < 0) return;
+  const g = {...list[i], payments: (list[i].payments || []).filter(x => x.id !== pid)};
+  list[i] = g;
+  saveGameyaList(list);
+  render();
+  pushGameya(g);
+}
+
 function gameyaInfo(g){
   const step = g.intervalDays || 20;
   const dateOf = k => addDaysISO(g.startDate, (k - 1) * step);   // k = رقم الدورة
@@ -4330,19 +4391,20 @@ function gameyaInfo(g){
     status: todayD < g.startDate ? 'لسه ما بدأتش' : (todayD > endDate ? 'خلصت' : 'الدورة ' + currentNo + ' من ' + g.months),
     nextDate: nextNo ? dateOf(nextNo) : null
   };
-  let remainingCycles = 0;
-  for(let k = 1; k <= g.months; k++){ if(dateOf(k) >= todayD) remainingCycles++; }
-  info.remainingToPay = remainingCycles * g.amount;
-  info.remainingCycles = remainingCycles;
+  const pays = g.payments || [];
+  const paid = pays.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+  info.paid = paid;
+  info.paidCount = pays.length;
+  info.remainingToPay = Math.max(0, info.total - paid);
+  info.remainingCycles = Math.ceil(info.remainingToPay / g.amount - 1e-9);
+  info.dueNow = Math.max(0, g.amount * currentNo - paid);   // المفروض يكون اتدفع لحد النهاردة
   if(g.myTurn){
     const turnDate = dateOf(g.myTurn);
     info.turnDate = turnDate;
     info.daysToTurn = daysBetweenISO(todayD, turnDate);
     info.receive = g.amount * g.months;
-    let before = 0;
-    for(let k = 1; k <= g.myTurn; k++){ if(dateOf(k) >= todayD) before++; }
-    info.payUntilTurn = before * g.amount;
-    info.cyclesUntilTurn = before;
+    info.payUntilTurn = Math.max(0, g.amount * g.myTurn - paid);
+    info.cyclesUntilTurn = Math.ceil(info.payUntilTurn / g.amount - 1e-9);
   }
   return info;
 }
@@ -4380,7 +4442,7 @@ function renderGameyaTab(){
       turnStats = st('دوري', 'الدورة ' + g.myTurn, i.turnDate)
         + st('فاضل على دوري', left, i.daysToTurn > 0 ? i.cyclesUntilTurn + ' دفعة لحد دوري' : '')
         + st('هستلم', i.receive.money() + ' ج.م', g.months + ' × ' + g.amount.money())
-        + st('هدفع لحد دوري', i.payUntilTurn.money() + ' ج.م', 'بتشمل دفعة يوم دوري');
+        + st('هدفع لحد دوري', i.payUntilTurn.money() + ' ج.م', i.cyclesUntilTurn + ' دفعة (بتشمل يوم دوري)');
     }
     html += `<section class="gy-item">
       <div class="gy-head">
@@ -4393,8 +4455,18 @@ function renderGameyaTab(){
         ${st('الدورة', 'كل ' + i.step + ' يوم', g.months + ' دورة')}
         ${st('المبلغ لكل دورة', g.amount.money() + ' ج.م', 'الإجمالي ' + i.total.money() + ' ج.م')}
         ${st('الدورة الجاية', i.nextDate || '—')}
+        ${st('دفعت لحد دلوقتي', i.paid.money() + ' ج.م', i.paidCount + ' دفعة مسجلة')}
         ${st('باقي أدفع إجمالي', i.remainingToPay.money() + ' ج.م', i.remainingCycles + ' دفعة')}
+        ${st('المستحق دلوقتي', i.dueNow.money() + ' ج.م', i.dueNow > 0 ? 'متأخر عن الجدول' : 'مظبوط على الجدول')}
         ${turnStats}
+      </div>
+      <div class="gy-pay">
+        <div class="gy-pay-form">
+          <input type="date" id="gp_date_${g.id}" value="${toISODateLocal(new Date())}">
+          <input type="number" id="gp_amt_${g.id}" min="0" step="0.01" inputmode="decimal" value="${g.amount}" placeholder="المبلغ">
+          <button class="btn btn-primary" style="flex:none;padding:9px 18px;" onclick="addGameyaPayment('${g.id}')">سجّل دفعة</button>
+        </div>
+        ${(g.payments || []).length ? `<div class="gy-pay-list">` + [...g.payments].sort((a,b) => b.date.localeCompare(a.date)).map(x => `<div class="gy-pay-row"><span>${x.date}</span><span class="gy-pay-amt">${Number(x.amount).money()} ج.م</span><button class="icon-btn-sm" onclick="removeGameyaPayment('${g.id}','${x.id}')">مسح</button></div>`).join('') + `</div>` : `<p class="rv-empty" style="padding:10px 0 0;">لسه ما سجلتش دفعات.</p>`}
       </div>
     </section>`;
   });
@@ -4441,7 +4513,7 @@ async function loadDashReviews(){
     remoteKeys.forEach(k => { merged[k] = 1; });
     const localOnly = Object.keys(local).filter(k => !remoteKeys.has(k));
     if(localOnly.length){
-      await fetch(`${SUPABASE_URL}/rest/v1/dash_reviews`, {
+      await sbCheckedFetch(`${SUPABASE_URL}/rest/v1/dash_reviews`, {
         method: 'POST',
         headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
         body: JSON.stringify(localOnly.map(k => ({ review_key: k })))
@@ -5424,18 +5496,17 @@ function mallRaceData(period, by, upTo){
   return Object.values(map).map(e => ({ ...e, value: by === 'count' ? e.count : e.total })).sort((a,b) => b.value - a.value);
 }
 function raceValueText(v, by){ return by === 'count' ? v + ' فاتورة' : formatNumber(v) + ' ج.م'; }
-function raceColor(i){ return i === 0 ? 'var(--brass)' : (i === 1 ? '#B8C2D6' : (i === 2 ? '#C98B5A' : 'var(--mint)')); }
+function raceColor(i){ return i === 0 ? 'var(--amber, #E3B341)' : (i === 1 ? '#B8C2D6' : (i === 2 ? '#C98B5A' : 'var(--mint)')); }
 
 function renderMallRace(){
   if(mallRaceTimer){ clearInterval(mallRaceTimer); mallRaceTimer = null; }
   const months = getMallMonths();
   if(mallRacePeriod !== 'all' && !months.includes(mallRacePeriod)) mallRacePeriod = 'all';
-  const data = mallRaceData(mallRacePeriod, mallRaceBy).slice(0, 10);
+  const data = mallRaceData(mallRacePeriod, mallRaceBy);
 
   let html = `<p class="sub">تقرير تسليم فواتير الموردين — مستقل تمامًا عن باقي التطبيق</p>`;
   html += `<div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;" class="no-print">
     <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallRace()">↩ رجوع لعرض التقارير</button>
-    <button class="btn btn-primary" style="flex:none;padding:8px 16px;" onclick="startMallRaceReplay()">▶ شغّل السباق</button>
   </div>`;
   html += `<div class="month-pills no-print">
     <button class="month-pill ${mallRaceBy === 'total' ? 'active' : ''}" onclick="mallRaceBy='total';render();">بالقيمة</button>
@@ -5450,26 +5521,17 @@ function renderMallRace(){
     return html + `<div class="empty">لسه مفيش فواتير في الفترة دي.</div>`;
   }
   const max = data[0].value || 1;
-  html += `<p id="raceDateLabel" style="color:var(--brass);font-weight:700;text-align:center;margin:6px 0 14px;min-height:20px;">🏁 ترتيب أعلى ${data.length} موردين</p>`;
-  html += `<div id="raceBoard" style="position:relative;height:${data.length * RACE_ROW}px;margin-bottom:20px;">` + data.map((e, i) => {
+  html += `<p style="color:var(--muted);font-size:13px;margin:6px 0 12px;">ترتيب ${data.length} مورد ${mallRaceBy === 'count' ? 'بعدد الفواتير' : 'بقيمة الفواتير'}</p>`;
+  html += `<div class="sr-list">` + data.map((e, i) => {
     const pct = Math.round(e.value / max * 100);
-    const prev = mallRacePrev[e.supplier];
-    const startRank = prev ? prev.rank : data.length;
-    const startPct = prev ? prev.pct : 0;
-    return `<div class="race-row" data-sup="${encSup(e.supplier)}" data-rank="${i}" data-pct="${pct}" style="position:absolute;right:0;left:0;top:0;height:${RACE_ROW - 8}px;display:flex;align-items:center;gap:10px;transform:translateY(${startRank * RACE_ROW}px);transition:transform .9s ease;">
-      <span class="race-rank" style="width:26px;text-align:center;font-weight:700;color:${raceColor(i)};">${i + 1}</span>
-      <div style="flex:1;min-width:0;">
-        <div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:4px;">
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(e.supplier)}</span>
-          <span class="race-val" style="color:var(--muted);white-space:nowrap;">${raceValueText(e.value, mallRaceBy)}</span>
-        </div>
-        <div style="height:12px;background:var(--surface-2);border-radius:99px;overflow:hidden;">
-          <div class="race-fill" style="height:100%;width:${startPct}%;background:${raceColor(i)};border-radius:99px;transition:width .9s ease;"></div>
-        </div>
+    return `<div class="sr-row">
+      <span class="sr-rank" style="color:${raceColor(i)};">${i + 1}</span>
+      <div class="sr-body">
+        <div class="sr-line"><span class="sr-name">${escapeHtml(e.supplier)}</span><span class="sr-val">${raceValueText(e.value, mallRaceBy)}</span></div>
+        <div class="sr-track"><div class="sr-fill" style="width:${pct}%;background:${raceColor(i)};"></div></div>
       </div>
     </div>`;
   }).join('') + `</div>`;
-  setTimeout(applyMallRace, 40);
   return html;
 }
 function applyMallRace(){
@@ -5703,7 +5765,6 @@ async function loadPurchInvoices(){
   }catch(e){
     console.error('load purchases error', e);
     showToast('حصل خطأ في تحميل فواتير المشتريات (اتأكدت من تشغيل ملف الـ SQL الجديد؟)', true);
-    purchInvoices = [];
   }
 }
 const purchToRemote = m => ({ id: m.id, supplier: m.supplier, department: m.department, invoice_number: m.invoiceNumber || null, total: m.total, invoice_date: m.date, has_return: !!m.hasReturn, is_bonus: !!m.isBonus });
@@ -6095,7 +6156,6 @@ async function loadPriceChanges(){
   }catch(e){
     console.error('load price changes error', e);
     showToast('حصل خطأ في تحميل تعديلات الأسعار (اتأكدت من تشغيل ملف الـ SQL الجديد؟)', true);
-    priceChanges = [];
   }
 }
 function priceRowHtml(n, v){
@@ -6235,7 +6295,6 @@ async function loadSupplyGaps(){
   }catch(e){
     console.error('load supply gaps error', e);
     showToast('حصل خطأ في تحميل فروق التوريد (اتأكدت من تشغيل ملف الـ SQL الجديد؟)', true);
-    supplyGaps = [];
   }
 }
 const gapUnit = g => g.sell - g.supply;
@@ -6394,7 +6453,7 @@ function renderMallTab(){
     let html = `<p class="sub">تقرير تسليم فواتير الموردين — مستقل تمامًا عن باقي التطبيق</p>`;
     html += `<div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;" class="no-print">
       <button class="btn btn-primary" style="flex:none;padding:8px 16px;" onclick="toggleMallCategoryReport()">📑 التقرير الشهري بالأقسام</button>
-    <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallRace()">🏁 سباق الموردين</button>
+    <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallRace()">🏆 ترتيب الموردين</button>
     <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallSummary()">📊 ملخص الموردين</button>
     <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallRanking()">📈 ترتيب التقارير</button>
     <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="openMallBulkModal()">📦 إضافة عدة فواتير لمورد واحد</button>
@@ -6440,7 +6499,7 @@ function renderMallTab(){
 
   html += `<div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;" class="no-print">
     <button class="btn btn-primary" style="flex:none;padding:8px 16px;" onclick="toggleMallCategoryReport()">📑 التقرير الشهري بالأقسام</button>
-    <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallRace()">🏁 سباق الموردين</button>
+    <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallRace()">🏆 ترتيب الموردين</button>
     <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallSummary()">📊 ملخص الموردين</button>
     <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="toggleMallRanking()">📈 ترتيب التقارير</button>
     <button class="btn btn-ghost" style="flex:none;padding:8px 16px;" onclick="openMallBulkModal()">📦 إضافة عدة فواتير لمورد واحد</button>
@@ -7143,7 +7202,7 @@ function renderLedgerTab(){
 
 /* ====== كروت الدفع (الكروت اللي بتدفع بيها للناس) ====== */
 async function sbGetAll(table){
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=*`, { headers: sbHeaders() });
+  const res = await sbSelectAll(table);
   if(!res.ok) throw new Error(table + ' fetch failed: ' + res.status);
   return res.json();
 }
@@ -7177,14 +7236,12 @@ async function loadBankCardsData(){
   }catch(e){
     console.error('load bank cards error', e);
     showToast('حصل خطأ في تحميل كروت الدفع (اتأكدت من تشغيل ملف الـ SQL الجديد؟)', true);
-    bankCards = []; cardHolders = []; cardTxns = [];
   }
   try{
     const l = await sbGetAll('card_links');
     cardLinks = l.map(r => ({ id: r.id, cardId: r.card_id, holderId: r.holder_id, platform: r.platform || 'other', account: r.account || '', linkedAt: r.linked_at, unlinkedAt: r.unlinked_at || null }));
   }catch(e){
     console.error('load card links error', e);
-    cardLinks = [];
     showToast('جدول الحسابات المربوطة مش موجود، شغّل ملف الـ SQL الجديد', true);
   }
 }
