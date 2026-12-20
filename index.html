@@ -335,36 +335,77 @@
   .sub-toggle:hover{border-color:var(--muted);color:var(--text);}
   .sub-toggle.on{background:var(--mint-dim);color:var(--mint);border-color:var(--mint);}
 
-  /* ====== الداشبورد الهادية: قايمة مراجعة ====== */
-  .rv-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;}
-  .rv-head input{width:180px;font-size:12.5px;padding:8px 11px;}
-  .rv-summary{color:var(--muted);font-size:12.5px;margin:0 0 4px;}
-  .rv-group{margin-top:26px;}
-  .rv-group h2{font-family:'Cairo',sans-serif;font-size:15px;font-weight:700;margin:0 0 6px;padding-bottom:8px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
-  .rv-n{color:var(--muted);font-size:12.5px;font-weight:600;}
-  .rv-empty{color:var(--muted);font-size:13px;margin:10px 0;}
-  .rv-row{
-    display:grid;grid-template-columns:22px minmax(90px,1.3fr) minmax(100px,1.1fr) minmax(90px,.9fr) 92px minmax(90px,.9fr) 70px;
-    align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--border);cursor:pointer;font-size:13.5px;
-    margin:0;color:var(--text);
+  /* ====== الداشبورد: لوحة مراجعة ====== */
+  .rv-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+  .rv-head input{width:200px;font-size:12.5px;padding:8px 12px;}
+  .rv-summary{color:var(--muted);font-size:13px;margin:0 0 18px;}
+  .rv-summary b{color:var(--text);font-variant-numeric:tabular-nums;}
+  .rv-group{
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;
+    margin-bottom:18px;overflow:hidden;
   }
-  .rv-row:hover{background:var(--surface);}
-  .rv-row input{width:17px;height:17px;margin:0;accent-color:var(--mint);}
-  .rv-name{font-weight:600;}
-  .rv-contact a{color:var(--muted);text-decoration:none;font-size:12.5px;}
-  .rv-contact a:hover{color:var(--text);}
-  .rv-card,.rv-date,.rv-amount{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px;}
-  .rv-status{font-size:12.5px;font-weight:600;text-align:left;}
-  .rv-row.done{opacity:.45;}
-  .rv-row.done .rv-name{text-decoration:line-through;}
-  .rv-foot{display:flex;gap:8px;margin-top:40px;}
-  @media (max-width:640px){
-    .rv-row{grid-template-columns:22px 1fr auto;row-gap:2px;}
-    .rv-contact,.rv-card,.rv-date{grid-column:2;}
-    .rv-amount{grid-column:3;grid-row:1;}
-    .rv-status{grid-column:3;grid-row:2;}
+  .rv-ghead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);}
+  .rv-group h2{font-family:'Cairo',sans-serif;font-size:15px;font-weight:700;margin:0;display:flex;align-items:center;gap:9px;}
+  .rv-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block;}
+  .rv-group.g-mint .rv-dot{background:var(--mint);}
+  .rv-group.g-amber .rv-dot{background:var(--amber);}
+  .rv-group.g-red .rv-dot{background:var(--red);}
+  .rv-n{background:var(--bg);color:var(--muted);font-size:11.5px;font-weight:700;padding:1px 9px;border-radius:99px;font-variant-numeric:tabular-nums;}
+  .rv-total{color:var(--muted);font-size:12.5px;}
+  .rv-total b{color:var(--text);font-variant-numeric:tabular-nums;}
+  .rv-empty{color:var(--muted);font-size:13px;margin:0;padding:16px 18px;}
+  .rv-cols,.rv-row{
+    display:grid;grid-template-columns:22px minmax(130px,1.5fr) minmax(110px,1.1fr) minmax(100px,.9fr) 98px minmax(100px,.9fr) 110px;
+    align-items:center;gap:14px;padding:0 18px;
+  }
+  .rv-cols{padding-top:10px;padding-bottom:8px;color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.2px;border-bottom:1px solid var(--border);}
+  .rv-row{padding-top:12px;padding-bottom:12px;border-bottom:1px solid var(--border);cursor:pointer;font-size:13.5px;margin:0;color:var(--text);transition:background .12s;}
+  .rv-row:last-child{border-bottom:none;}
+  .rv-row:hover{background:rgba(255,255,255,.025);}
+  .rv-row input{width:17px;height:17px;margin:0;accent-color:var(--mint);cursor:pointer;}
+  .rv-name{display:flex;align-items:center;gap:10px;min-width:0;}
+  .rv-name b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .rv-av{
+    width:28px;height:28px;border-radius:8px;flex:none;display:grid;place-items:center;font-style:normal;
+    font-family:'Cairo',sans-serif;font-weight:800;font-size:12.5px;background:var(--bg);color:var(--mint);border:1px solid var(--border);
+  }
+  .rv-contact a{color:var(--text);text-decoration:none;font-size:13px;font-variant-numeric:tabular-nums;opacity:.85;}
+  .rv-contact a:hover{opacity:1;text-decoration:underline;}
+  .rv-card,.rv-date,.rv-amount,.rv-contact{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;}
+  .rv-card em,.rv-amount em{font-style:normal;color:var(--muted);font-size:12px;}
+  .rv-amount{color:var(--text);font-weight:700;}
+  .pill{display:inline-block;text-decoration:none;font-size:11.5px;font-weight:700;padding:3px 11px;border-radius:99px;white-space:nowrap;}
+  .pill.mint{background:var(--mint-dim);color:var(--mint);}
+  .pill.amber{background:var(--amber-dim);color:var(--amber);}
+  .pill.red{background:var(--red-dim);color:var(--red);}
+  .rv-row.done{opacity:.4;}
+  .rv-row.done .rv-name b{text-decoration:line-through;}
+  .rv-foot{display:flex;gap:8px;margin-top:28px;padding-bottom:90px;}
+  @media (max-width:760px){
+    .rv-cols{display:none;}
+    .rv-row{grid-template-columns:22px 1fr auto;row-gap:4px;padding-top:13px;padding-bottom:13px;}
+    .rv-contact,.rv-card,.rv-date{grid-column:2;font-size:12.5px;}
+    .rv-contact[data-l]::before,.rv-card[data-l]::before,.rv-date[data-l]::before{content:attr(data-l) ": ";color:var(--muted);opacity:.7;}
+    .rv-amount{grid-column:3;grid-row:1;text-align:left;}
+    .rv-status{grid-column:3;grid-row:2;text-align:left;}
+    .rv-amount::before{content:none;}
   }
 
+  /* ====== الجمعية ====== */
+  .gy-form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:4px 0 18px;border-bottom:1px solid var(--border);}
+  .gy-field{flex:1;min-width:110px;}
+  .gy-field.gy-wide{flex:2;min-width:180px;}
+  .gy-field label{margin:0 0 5px;}
+  .gy-actions{display:flex;gap:8px;}
+  .gy-item{padding:20px 0;border-bottom:1px solid var(--border);}
+  .gy-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;}
+  .gy-head h2{font-family:'Cairo',sans-serif;font-size:16px;font-weight:700;margin:0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
+  .gy-btns{display:flex;gap:6px;}
+  .gy-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 18px;}
+  .gy-stat{display:flex;flex-direction:column;gap:2px;}
+  .gy-l{color:var(--muted);font-size:12px;}
+  .gy-v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .gy-s{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;}
   .print-only{ display:none; }
 
   @media print{
@@ -3887,7 +3928,7 @@ function switchTab(tab){
 }
 
 const TAB_LABELS = {
-  subs: 'الداشبورد', payments: 'مدفوعات', payreports: 'تقارير المدفوعات', profit: 'الربح', services: 'الخدمات',
+  subs: 'الداشبورد', gameya: 'الجمعية', payments: 'مدفوعات', payreports: 'تقارير المدفوعات', profit: 'الربح', services: 'الخدمات',
   clients: 'العملاء', invoices: 'الفواتير', mall: 'المول', mallcoding: 'تكويد المول', purchases: 'تقارير المشتريات', pricechanges: 'تعديل الأسعار', supplygaps: 'فروق التوريد', ledger: 'مصاريفي', cards: 'كروت وديون', bankcards: 'كروت الدفع'
 };
 
@@ -3928,6 +3969,10 @@ function render(){
     fab.innerHTML = '+ إضافة دفعة';
     fab.onclick = () => openPaymentModal(null);
     html += renderPaymentsTab();
+  } else if(activeTab === 'gameya'){
+    fab.style.display = 'none';
+    if(!gameyaLoaded){ gameyaLoaded = true; loadGameyaRemote(); }
+    html += renderGameyaTab();
   } else if(activeTab === 'payreports'){
     fab.style.display = 'none';
     html += renderPayReportsTab();
@@ -4162,6 +4207,200 @@ function recurCardHtml(r, kind){
   </div>`;
 }
 
+/* ====== الجمعية ====== */
+let gameyaLoaded = false;
+let gameyaRemote = true;
+let gameyaEditId = null;
+
+function gameyaList(){
+  try{ const a = JSON.parse(localStorage.getItem('gameyat') || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; }
+}
+function saveGameyaList(a){
+  try{ localStorage.setItem('gameyat', JSON.stringify(a)); }catch(e){}
+}
+function gameyaToRemote(g){
+  return { id: g.id, name: g.name, start_date: g.startDate, months: g.months, amount: g.amount,
+           interval_days: g.intervalDays || 20, my_turn: g.myTurn || null };
+}
+function gameyaFromRemote(r){
+  return { id: r.id, name: r.name, startDate: String(r.start_date).slice(0,10), months: Number(r.months), amount: Number(r.amount),
+           intervalDays: Number(r.interval_days) || 20, myTurn: r.my_turn ? Number(r.my_turn) : null };
+}
+async function pushGameya(g){
+  if(!isConfigured() || !gameyaRemote) return;
+  try{
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/gameyat`, {
+      method: 'POST',
+      headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify([gameyaToRemote(g)])
+    });
+    if(!res.ok) gameyaRemote = false;
+  }catch(e){ gameyaRemote = false; }
+}
+async function deleteGameyaRemote(id){
+  if(!isConfigured() || !gameyaRemote) return;
+  try{
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/gameyat?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: sbHeaders() });
+    if(!res.ok) gameyaRemote = false;
+  }catch(e){ gameyaRemote = false; }
+}
+async function loadGameyaRemote(){
+  if(!isConfigured()) return;
+  try{
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/gameyat?select=*`, { headers: sbHeaders() });
+    if(!res.ok){ gameyaRemote = false; return; }
+    const remote = (await res.json()).map(gameyaFromRemote);
+    const local = gameyaList();
+    const remoteIds = new Set(remote.map(g => g.id));
+    const localOnly = local.filter(g => !remoteIds.has(g.id));
+    if(localOnly.length){
+      await fetch(`${SUPABASE_URL}/rest/v1/gameyat`, {
+        method: 'POST',
+        headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+        body: JSON.stringify(localOnly.map(gameyaToRemote))
+      });
+    }
+    const merged = [...remote, ...localOnly];
+    const changed = JSON.stringify(merged) !== JSON.stringify(local);
+    saveGameyaList(merged);
+    if(changed && activeTab === 'gameya') render();
+  }catch(e){ gameyaRemote = false; }
+}
+
+function addDaysISO(dateStr, n){
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return toISODateLocal(new Date(y, m - 1, d + n));
+}
+function daysBetweenISO(fromStr, toStr){
+  const [y1, m1, d1] = fromStr.split('-').map(Number);
+  const [y2, m2, d2] = toStr.split('-').map(Number);
+  return Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 86400000);
+}
+
+async function saveGameya(){
+  const name = document.getElementById('gy_name').value.trim();
+  const startDate = document.getElementById('gy_start').value;
+  const intervalDays = parseInt(document.getElementById('gy_interval').value, 10);
+  const months = parseInt(document.getElementById('gy_months').value, 10);
+  const amount = parseFloat(document.getElementById('gy_amount').value);
+  const myTurnRaw = document.getElementById('gy_turn').value;
+  const myTurn = myTurnRaw ? parseInt(myTurnRaw, 10) : null;
+  if(!name){ showToast('اكتب اسم الجمعية', true); return; }
+  if(!startDate){ showToast('اختار تاريخ البداية', true); return; }
+  if(!intervalDays || intervalDays < 1){ showToast('اكتب كل كام يوم الدورة', true); return; }
+  if(!months || months < 1){ showToast('اكتب عدد الدورات', true); return; }
+  if(isNaN(amount) || amount <= 0){ showToast('اكتب المبلغ المطلوب لكل دورة', true); return; }
+  if(myTurn !== null && (myTurn < 1 || myTurn > months)){ showToast('دورك لازم يكون بين 1 و ' + months, true); return; }
+  const list = gameyaList();
+  let g;
+  if(gameyaEditId){
+    const i = list.findIndex(x => x.id === gameyaEditId);
+    g = {...(list[i] || {}), id: gameyaEditId, name, startDate, intervalDays, months, amount, myTurn};
+    if(i >= 0) list[i] = g; else list.push(g);
+  } else {
+    g = { id: 'gy_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name, startDate, intervalDays, months, amount, myTurn };
+    list.push(g);
+  }
+  saveGameyaList(list);
+  gameyaEditId = null;
+  render();
+  showToast('اتحفظت');
+  pushGameya(g);
+}
+function editGameya(id){ gameyaEditId = id; render(); window.scrollTo({top: 0, behavior: 'smooth'}); }
+function cancelEditGameya(){ gameyaEditId = null; render(); }
+function removeGameya(id){
+  if(!confirm('تمسح الجمعية دي؟')) return;
+  saveGameyaList(gameyaList().filter(g => g.id !== id));
+  if(gameyaEditId === id) gameyaEditId = null;
+  render();
+  deleteGameyaRemote(id);
+}
+
+function gameyaInfo(g){
+  const step = g.intervalDays || 20;
+  const dateOf = k => addDaysISO(g.startDate, (k - 1) * step);   // k = رقم الدورة
+  const todayD = toISODateLocal(new Date());
+  const endDate = dateOf(g.months);
+  let currentNo = 0;
+  for(let k = 1; k <= g.months; k++){ if(dateOf(k) <= todayD) currentNo = k; }
+  const nextNo = currentNo < g.months ? currentNo + 1 : null;
+  const info = {
+    endDate, step, total: g.amount * g.months,
+    status: todayD < g.startDate ? 'لسه ما بدأتش' : (todayD > endDate ? 'خلصت' : 'الدورة ' + currentNo + ' من ' + g.months),
+    nextDate: nextNo ? dateOf(nextNo) : null
+  };
+  let remainingCycles = 0;
+  for(let k = 1; k <= g.months; k++){ if(dateOf(k) >= todayD) remainingCycles++; }
+  info.remainingToPay = remainingCycles * g.amount;
+  info.remainingCycles = remainingCycles;
+  if(g.myTurn){
+    const turnDate = dateOf(g.myTurn);
+    info.turnDate = turnDate;
+    info.daysToTurn = daysBetweenISO(todayD, turnDate);
+    info.receive = g.amount * g.months;
+    let before = 0;
+    for(let k = 1; k <= g.myTurn; k++){ if(dateOf(k) >= todayD) before++; }
+    info.payUntilTurn = before * g.amount;
+    info.cyclesUntilTurn = before;
+  }
+  return info;
+}
+
+function renderGameyaTab(){
+  const list = gameyaList().slice().sort((a,b) => a.startDate.localeCompare(b.startDate));
+  const ed = gameyaEditId ? list.find(g => g.id === gameyaEditId) : null;
+  let html = `<div class="gy-form">
+    <div class="gy-field gy-wide"><label>اسم الجمعية</label><input id="gy_name" value="${ed ? escapeHtml(ed.name) : ''}" placeholder="مثال: جمعية العيلة"></div>
+    <div class="gy-field"><label>تاريخ البداية</label><input id="gy_start" type="date" value="${ed ? ed.startDate : ''}"></div>
+    <div class="gy-field"><label>كل كام يوم</label><input id="gy_interval" type="number" min="1" step="1" inputmode="numeric" value="${ed ? (ed.intervalDays || 20) : 20}"></div>
+    <div class="gy-field"><label>عدد الدورات</label><input id="gy_months" type="number" min="1" step="1" inputmode="numeric" value="${ed ? ed.months : ''}" placeholder="10"></div>
+    <div class="gy-field"><label>المبلغ لكل دورة</label><input id="gy_amount" type="number" min="0" step="0.01" inputmode="decimal" value="${ed ? ed.amount : ''}" placeholder="1000"></div>
+    <div class="gy-field"><label>دوري (رقم الدورة)</label><input id="gy_turn" type="number" min="1" step="1" inputmode="numeric" value="${ed && ed.myTurn ? ed.myTurn : ''}" placeholder="مثال: 4"></div>
+    <div class="gy-actions">
+      <button class="btn btn-primary" style="flex:none;padding:10px 22px;" onclick="saveGameya()">${ed ? 'حفظ التعديل' : 'إضافة جمعية'}</button>
+      ${ed ? `<button class="btn btn-ghost" style="flex:none;padding:10px 18px;" onclick="cancelEditGameya()">إلغاء</button>` : ''}
+    </div>
+  </div>`;
+
+  if(!list.length){
+    html += `<p class="rv-empty">لسه مفيش جمعيات. ضيف أول واحدة من الفورم اللي فوق.</p>`;
+    return html;
+  }
+
+  const st = (label, value, sub) => `<div class="gy-stat"><span class="gy-l">${label}</span><span class="gy-v">${value}</span>${sub ? `<span class="gy-s">${sub}</span>` : ''}</div>`;
+  list.forEach(g => {
+    const i = gameyaInfo(g);
+    let turnStats = '';
+    if(g.myTurn){
+      let left;
+      if(i.daysToTurn > 0) left = i.daysToTurn + ' يوم';
+      else if(i.daysToTurn === 0) left = 'النهاردة';
+      else left = 'عدّى من ' + Math.abs(i.daysToTurn) + ' يوم';
+      turnStats = st('دوري', 'الدورة ' + g.myTurn, i.turnDate)
+        + st('فاضل على دوري', left, i.daysToTurn > 0 ? i.cyclesUntilTurn + ' دفعة لحد دوري' : '')
+        + st('هستلم', i.receive.money() + ' ج.م', g.months + ' × ' + g.amount.money())
+        + st('هدفع لحد دوري', i.payUntilTurn.money() + ' ج.م', 'بتشمل دفعة يوم دوري');
+    }
+    html += `<section class="gy-item">
+      <div class="gy-head">
+        <h2>${escapeHtml(g.name)} <span class="rv-n">${i.status}</span></h2>
+        <span class="gy-btns"><button class="icon-btn-sm" onclick="editGameya('${g.id}')">تعديل</button><button class="icon-btn-sm" onclick="removeGameya('${g.id}')">مسح</button></span>
+      </div>
+      <div class="gy-stats">
+        ${st('البداية', g.startDate)}
+        ${st('النهاية', i.endDate, 'آخر دورة')}
+        ${st('الدورة', 'كل ' + i.step + ' يوم', g.months + ' دورة')}
+        ${st('المبلغ لكل دورة', g.amount.money() + ' ج.م', 'الإجمالي ' + i.total.money() + ' ج.م')}
+        ${st('الدورة الجاية', i.nextDate || '—')}
+        ${st('باقي أدفع إجمالي', i.remainingToPay.money() + ' ج.م', i.remainingCycles + ' دفعة')}
+        ${turnStats}
+      </div>
+    </section>`;
+  });
+  return html;
+}
+
 /* مرجع المراجعة: بيتحفظ محليًا، ولو جدول dash_reviews موجود في Supabase بيتزامن معاه كمان.
    جدول مستقل تمامًا: مش بيلمس المدفوعات ولا أي جدول تاني. */
 let dashReviewsLoaded = false;
@@ -4237,37 +4476,43 @@ function renderSubsTab(){
   const recentLate = items.filter(s => s.diff < 0 && s.diff >= -2).sort((a,b)=>b.diff-a.diff);
 
   const statusOf = r => {
-    if(r.diff === 0) return ['النهاردة', 'var(--mint)'];
-    if(r.diff === 1) return ['بكرة', 'var(--amber)'];
-    if(r.diff === 2) return ['بعد يومين', 'var(--amber)'];
-    if(r.diff === -1) return ['من يوم', 'var(--red)'];
-    return ['من يومين', 'var(--red)'];
+    if(r.diff === 0) return ['النهاردة', 'mint'];
+    if(r.diff === 1) return ['بكرة', 'amber'];
+    if(r.diff === 2) return ['بعد يومين', 'amber'];
+    if(r.diff === -1) return ['متأخر يوم', 'red'];
+    return ['متأخر يومين', 'red'];
   };
+  const costEgp = p => (p.costCurrency || 'EGP') === 'EGP' ? (p.costAmount || 0) : (p.costEgp || 0);
 
   const rowHtml = r => {
     const k = reviewKey(r);
     const done = !!reviewed[k];
-    const [st, col] = statusOf(r);
+    const [st, tone] = statusOf(r);
     const c = contactLink(r);
     const l = r.latest;
+    const pc = bankCardById(l.cardId);
+    const initial = escapeHtml((r.service || '?').trim().charAt(0).toUpperCase());
     return `<label class="rv-row ${done ? 'done' : ''}">
       <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleReviewed(this.dataset.k, this.checked, this)" data-k="${escapeHtml(k)}">
-      <span class="rv-name">${escapeHtml(r.service)}</span>
-      <span class="rv-contact">${c ? `<a href="${c.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${escapeHtml(r.contactValue)}</a>` : (r.contactValue ? escapeHtml(r.contactValue) : '')}</span>
-      <span class="rv-card">${(() => { const pc = bankCardById(l.cardId); return pc ? escapeHtml(pc.bank) + ' &bull;&bull;' + escapeHtml(pc.last4 || '') : '—'; })()}</span>
-      <span class="rv-date">${r.renewalDate}</span>
-      <span class="rv-amount">${(l.amount || 0).money()} ${paymentCurrencyLabel(l.currency || 'EGP')}</span>
-      <span class="rv-status" style="color:${col};">${st}</span>
+      <span class="rv-name"><i class="rv-av">${initial}</i><b>${escapeHtml(r.service)}</b></span>
+      <span class="rv-contact" data-l="العميل">${c ? `<a href="${c.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${escapeHtml(r.contactValue)}</a>` : (r.contactValue ? escapeHtml(r.contactValue) : '—')}</span>
+      <span class="rv-card" data-l="الكارت">${pc ? escapeHtml(pc.bank) + ' <em>&bull;&bull;' + escapeHtml(pc.last4 || '') + '</em>' : '—'}</span>
+      <span class="rv-date" data-l="المعاد">${r.renewalDate}</span>
+      <span class="rv-amount" data-l="التكلفة">${(l.costAmount || 0).money()} <em>${paymentCurrencyLabel(l.costCurrency || 'EGP')}</em></span>
+      <span class="rv-status"><u class="pill ${tone}">${st}</u></span>
     </label>`;
   };
 
-  const groupHtml = (title, list, empty) => `<section class="rv-group">
-    <h2>${title} <span class="rv-n">${list.length}</span></h2>
-    ${list.length ? list.map(rowHtml).join('') : `<p class="rv-empty">${empty}</p>`}
+  const groupHtml = (title, tone, list, empty) => `<section class="rv-group g-${tone}">
+    <div class="rv-ghead">
+      <h2><i class="rv-dot"></i>${title}<span class="rv-n">${list.length}</span></h2>
+      ${list.length ? `<span class="rv-total">إجمالي التكلفة <b>${Math.round(list.reduce((a,x)=>a+costEgp(x.latest),0)).toLocaleString('en-US')}</b> ج.م</span>` : ''}
+    </div>
+    ${list.length ? `<div class="rv-cols"><span></span><span>الخدمة</span><span>العميل</span><span>الكارت</span><span>المعاد</span><span>التكلفة</span><span>الحالة</span></div>` + list.map(rowHtml).join('') : `<p class="rv-empty">${empty}</p>`}
   </section>`;
 
   let html = `<div class="rv-head">
-    <p class="sub" style="margin:0;">راجع كل مدفوعة وعلّم عليها. التشيك مرجع ليك بس ومش بيتسجل كدفعة ولا بيغيّر أي حاجة.</p>
+    <p class="sub" style="margin:0;">علّم على كل مدفوعة بعد ما تراجعها. التشيك مرجع ليك بس ومش بيغيّر أي حاجة.</p>
     <input id="subsContactSearchInput" value="${escapeHtml(subsContactSearch)}" placeholder="بحث برقم العميل"
       onkeydown="if(event.key==='Enter') switchSubsContactSearch(this.value)"
       onblur="switchSubsContactSearch(this.value)">
@@ -4277,10 +4522,10 @@ function renderSubsTab(){
     html += `<p class="rv-empty">لسه مفيش مدفوعات متسجلة.</p>`;
   } else {
     const shown = dueToday.length + upcoming.length + recentLate.length;
-    html += `<p class="rv-summary">${shown} مدفوعة &middot; اتراجع <span id="rvDoneCount">${[...dueToday, ...upcoming, ...recentLate].filter(r => reviewed[reviewKey(r)]).length}</span></p>`;
-    html += groupHtml('النهاردة', dueToday, 'مفيش.');
-    html += groupHtml('فاضل عليها يومين أو أقل', upcoming, 'مفيش.');
-    html += groupHtml('عدّى عليها يومين', recentLate, 'مفيش.');
+    html += `<p class="rv-summary"><b>${shown}</b> مدفوعة في النافذة &middot; اتراجع <b id="rvDoneCount">${[...dueToday, ...upcoming, ...recentLate].filter(r => reviewed[reviewKey(r)]).length}</b></p>`;
+    html += groupHtml('النهاردة', 'mint', dueToday, 'مفيش مدفوعات معادها النهاردة.');
+    html += groupHtml('فاضل عليها يومين أو أقل', 'amber', upcoming, 'مفيش مدفوعات جاية خلال اليومين الجايين.');
+    html += groupHtml('عدّى عليها يومين', 'red', recentLate, 'مفيش مدفوعات اتأخرت في آخر يومين.');
   }
 
   html += `<div class="rv-foot">
